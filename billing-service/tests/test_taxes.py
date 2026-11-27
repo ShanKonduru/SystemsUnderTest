@@ -27,3 +27,8 @@ def test_quote_shows_tax_and_total(client: TestClient) -> None:
 def test_vermont_auto_quote(client: TestClient) -> None:
     q = client.post("/quotes", json={"state": "VT", "product": "auto", "driver_age": 40}).json()
     assert (q["base_rate"], q["premium"]) == ("1350.60", "1350.60")
+
+
+def test_maine_auto_quote(client: TestClient) -> None:
+    q = client.post("/quotes", json={"state": "ME", "product": "auto", "driver_age": 30}).json()
+    assert (q["base_rate"], q["premium"], q["premium_tax"], q["total"]) == ("1395.20", "1395.20", "27.90", "1423.10")

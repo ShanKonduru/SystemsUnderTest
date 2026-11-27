@@ -6,6 +6,7 @@ from .money import to_money
 
 PREMIUM_TAX_RATES = {
     "CT": Decimal("0.0175"),
+    "ME": Decimal("0.0200"),
     "NJ": Decimal("0.0210"),
     "NY": Decimal("0.0200"),
     "PA": Decimal("0.0200"),
