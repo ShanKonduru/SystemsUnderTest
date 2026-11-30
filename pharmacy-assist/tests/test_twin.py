@@ -23,6 +23,9 @@ def test_page_catalog_and_health(twin: TestClient) -> None:
     assert twin.get("/healthz").json()["cabinets"] == ["A", "B"]
     assert "Pharmacy station twin" in twin.get("/").text
     assert twin.get("/static/app.js").status_code == 200
+    for path in ("/", "/static/app.js", "/static/style.css"):     # a rebuilt image's page reaches the browser
+        assert twin.get(path).headers["cache-control"] == "no-cache"
+    assert "cache-control" not in twin.get("/api/state").headers
     catalog = twin.get("/api/catalog").json()
     assert catalog["fingerprints"][0]["value"] == "FP-1001"
     assert catalog["badges"][-1]["value"] == seed.UNKNOWN_BADGE

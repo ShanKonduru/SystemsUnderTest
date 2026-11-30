@@ -166,6 +166,14 @@ def create_app(settings: TwinSettings | None = None) -> FastAPI:
         twin.reset()
         return {"ok": True}
 
+    @app.middleware("http")
+    async def revalidate_the_page(request: Request, call_next: Any) -> Any:
+        # The simulator page and its files change with the image; without this a browser keeps the old ones.
+        response = await call_next(request)
+        if request.url.path == "/" or request.url.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     return app
 
