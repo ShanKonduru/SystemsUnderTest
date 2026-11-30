@@ -26,6 +26,9 @@ def test_page_catalog_and_health(twin: TestClient) -> None:
     for path in ("/", "/static/app.js", "/static/style.css"):     # a rebuilt image's page reaches the browser
         assert twin.get(path).headers["cache-control"] == "no-cache"
     assert "cache-control" not in twin.get("/api/state").headers
+    page = twin.get("/").text
+    for name in ("app.js", "style.css"):                             # a changed file is a new URL to the browser
+        assert f'"/static/{name}?v=' in page and f'"/static/{name}"' not in page
     catalog = twin.get("/api/catalog").json()
     assert catalog["fingerprints"][0]["value"] == "FP-1001"
     assert catalog["badges"][-1]["value"] == seed.UNKNOWN_BADGE

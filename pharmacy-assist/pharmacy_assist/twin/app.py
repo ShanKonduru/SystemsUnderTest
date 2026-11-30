@@ -25,12 +25,13 @@ Test control (header X-Sandbox-Token = TWIN_SANDBOX_TOKEN; with no token set eve
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -39,6 +40,17 @@ from pharmacy_assist.config import TwinSettings
 from pharmacy_assist.twin.state import Twin, TwinError
 
 STATIC = Path(__file__).parent / "static"
+ASSETS = ("app.js", "style.css")
+
+
+def _page() -> str:
+    """index.html with each asset's link carrying a hash of its content, so a changed file is a new URL to a browser
+    that cached the old one."""
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    for name in ASSETS:
+        digest = hashlib.sha256((STATIC / name).read_bytes()).hexdigest()[:12]
+        html = html.replace(f'"/static/{name}"', f'"/static/{name}?v={digest}"')
+    return html
 
 
 class Fingerprint(BaseModel):
@@ -93,8 +105,8 @@ def create_app(settings: TwinSettings | None = None) -> FastAPI:
         return {"status": "ok", "version": __version__, "cabinets": list(seed.CABINETS)}
 
     @app.get("/")
-    def page() -> FileResponse:
-        return FileResponse(STATIC / "index.html")
+    def page() -> HTMLResponse:
+        return HTMLResponse(_page())
 
     @app.get("/api/catalog")
     def get_catalog() -> dict[str, Any]:
