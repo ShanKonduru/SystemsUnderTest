@@ -30,6 +30,19 @@ containers. The server and the twin are one image (`harbor-pharmacy-assist`) wit
 
 ## Run it
 
+The quickest way to see the twin and the server working, then try the station yourself:
+
+```bat
+pharmacy-assist\launch_station.bat             :: containers up, 9 HTTP checks, then the simulator and the client
+pharmacy-assist\launch_station.bat --check     :: containers up and the checks only (exit 1 if one fails)
+pharmacy-assist\launch_station.bat --uitests   :: the checks, then the desktop UI suite (takes the mouse; resets data)
+pharmacy-assist\launch_station.bat --down      :: stop the containers
+```
+
+`launch_station.sh` does the same from Git Bash, Linux or macOS (the client and `--uitests` need Windows). The
+checks need no mouse: both services healthy, the server reading the twin, a scan lighting the bins and opening nothing,
+and a password sign-in finding the medicine by barcode.
+
 ```bat
 pharmacy-assist\start_pharmacy_assist.bat              :: containers up, then build and launch the client
 pharmacy-assist\start_pharmacy_assist.bat --local      :: the twin and the server from .venv instead of Docker
