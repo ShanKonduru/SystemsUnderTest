@@ -2,18 +2,21 @@
   --bg: #f4f6f8; --panel: #ffffff; --ink: #1d2733; --muted: #5d6b7a; --line: #d5dce3;
   --accent: #0f766e; --accent-ink: #ffffff; --lit: #fde68a; --lit-line: #d97706;
   --open: #ccfbf1; --open-line: #0f766e; --locked: #94a3b8; --unlocked: #16a34a; --empty: #eef1f4;
+  --locate: #bfdbfe; --locate-line: #2563eb;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #111820; --panel: #1a232d; --ink: #e6edf3; --muted: #9aa8b6; --line: #2e3a46;
     --accent: #2dd4bf; --accent-ink: #062925; --lit: #713f12; --lit-line: #f59e0b;
     --open: #134e4a; --open-line: #2dd4bf; --locked: #64748b; --unlocked: #4ade80; --empty: #222c37;
+    --locate: #1e3a8a; --locate-line: #60a5fa;
   }
 }
 :root[data-theme="dark"] {
   --bg: #111820; --panel: #1a232d; --ink: #e6edf3; --muted: #9aa8b6; --line: #2e3a46;
   --accent: #2dd4bf; --accent-ink: #062925; --lit: #713f12; --lit-line: #f59e0b;
   --open: #134e4a; --open-line: #2dd4bf; --locked: #64748b; --unlocked: #4ade80; --empty: #222c37;
+  --locate: #1e3a8a; --locate-line: #60a5fa;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.4 "Segoe UI", system-ui, sans-serif; }
@@ -54,5 +57,13 @@ button { margin-top: 10px; width: 100%; padding: 8px; border: 0; border-radius: 
   background: var(--panel); overflow: hidden; }
 .bin.empty { background: var(--empty); color: var(--muted); }
 .bin.open { background: var(--lit); border: 2px solid var(--lit-line); }
+/* The guiding light: where a scanned package is, before anything is unlocked. */
+.cabinet.located:not(.unlocked) { border-color: var(--locate-line); }
+.cabinet.located .door { color: var(--locate-line); font-weight: 600; }
+.section.located:not(.lit) { border-color: var(--locate-line); border-style: dashed; }
+.drawer.located:not(.open) { border-color: var(--locate-line); border-style: dashed; }
+.bin.located { border: 2px solid var(--locate-line); animation: guide 1s ease-in-out infinite alternate; }
+@keyframes guide { from { background: var(--panel); } to { background: var(--locate); } }
+@media (prefers-reduced-motion: reduce) { .bin.located { animation: none; background: var(--locate); } }
 .bin b { display: block; font-size: 13px; }
 .bin small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -70,6 +71,47 @@ def test_cabinet_enforces_the_physical_order(twin: TestClient) -> None:
     assert state["open_bin"] == "A-1-1-01" and state["log"][0]["kind"] == "take"
     assert post("close")[0] == 200
     assert twin.get("/api/state").json()["cabinets"][0]["door"] == "locked"
+
+
+def test_a_scan_lights_the_bins_that_hold_the_package(twin: TestClient) -> None:
+    def located() -> tuple[list[str], list[str], list[str]]:
+        state = twin.get("/api/state").json()
+        cabinets = [c["id"] for c in state["cabinets"] if c["located"]]
+        bins = [b["id"] for c in state["cabinets"] for s in c["sections"] for d in s["drawers"] for b in d["bins"]
+                if b["located"]]
+        sections = [f"{c['id']}-{s['number']}" for c in state["cabinets"] for s in c["sections"] if s["located"]]
+        assert state["located"] == bins
+        return cabinets, sections, bins
+
+    assert located() == ([], [], [])
+    twin.post("/api/devices/barcode", json={"code": "0312345000028"})          # Ibuprofen, in two bins
+    assert located() == (["A"], ["A-1", "A-3"], ["A-1-2-03", "A-3-3-05"])
+    state = twin.get("/api/state").json()
+    assert state["log"][0] == {**state["log"][0], "kind": "barcode"}
+    assert state["log"][1]["detail"].endswith("A-1-2-03, A-3-3-05")
+    assert [c["door"] for c in state["cabinets"]] == ["locked", "locked"]       # locating is not access
+    twin.post("/api/devices/barcode", json={"code": "0312345000103"})          # the next scan moves the light
+    assert located() == (["B"], ["B-1"], ["B-1-1-01"])
+    twin.post("/api/devices/fingerprint", json={"template": "FP-1001"})        # other readers leave it alone
+    assert located()[2] == ["B-1-1-01"]
+    twin.post("/api/cabinet/unlock", json={"cabinet": "B"})                   # a dispense starting puts it out
+    assert located() == ([], [], [])
+    twin.post("/api/devices/barcode", json={"code": "0312345000011"})
+    assert located()[2] == ["A-1-1-01"]
+    twin.post("/api/cabinet/close", json={})
+    assert located()[2] == []
+    twin.post("/api/devices/barcode", json={"code": "0312345000011"})
+    twin.post("/api/devices/barcode", json={"code": seed.UNKNOWN_BARCODE})     # an unknown package lights nothing
+    assert located()[2] == []
+
+
+def test_a_twin_saved_before_locating_still_loads(tmp_path: Path) -> None:
+    twin = Twin(tmp_path / "twin.json")
+    twin.read("barcode", "0312345000011")
+    data = json.loads((tmp_path / "twin.json").read_text(encoding="utf-8"))
+    assert data.pop("located") == ["A-1-1-01"]
+    (tmp_path / "twin.json").write_text(json.dumps(data), encoding="utf-8")
+    assert Twin(tmp_path / "twin.json").state()["located"] == []
 
 
 def test_state_survives_a_restart_and_reset_restocks(tmp_path: Path) -> None:

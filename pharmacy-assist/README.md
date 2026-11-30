@@ -96,6 +96,7 @@ N-202 Priya Nair (ICU).
 | Search | At least 2 letters, any case, anywhere in name, strength or form. A typed number of 8+ digits is treated as a barcode. A scan searches at once |
 | Dispense | One open dispense per user. Quantity 1 to 10, at most what the bin holds; an empty bin is refused. Technicians cannot dispense Schedule II |
 | Witness | Controlled substances (CII, CIV) need a second, different, active pharmacist, by password, finger or badge, before the cabinet opens |
+| Guiding light | A scanned package lights the bins that hold it on the twin (and outlines their drawer, section and cabinet) before anything is unlocked; the light moves on the next scan and goes out when a cabinet is unlocked or closed |
 | Guided steps | Cabinet (unlock), then section (lit), drawer (opens), bin (lid opens): in that order, each enforced by the server and again by the twin |
 | Confirm | The twin takes the quantity from the open bin and closes and locks everything; the record's count goes down. Controlled: a blind count of what is left; a count that differs from the record is a **discrepancy**, recorded but not blocking |
 | Cancel and sign-out | Close and lock the cabinet; nothing is dispensed |

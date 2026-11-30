@@ -37,15 +37,15 @@ function el(tag, className, ...children) {
 }
 
 function renderCabinet(cabinet) {
-  const box = el("article", `cabinet ${cabinet.door}`);
+  const box = el("article", `cabinet ${cabinet.door}${cabinet.located ? " located" : ""}`);
   box.dataset.testid = `cabinet-${cabinet.id}`;
-  box.append(el("header", "", el("h2", "", cabinet.title), el("span", "door", cabinet.door === "unlocked" ? "Unlocked" : "Locked")));
+  box.append(el("header", "", el("h2", "", cabinet.title), el("span", "door", cabinet.door === "unlocked" ? "Unlocked" : cabinet.located ? "Locked · item here" : "Locked")));
   for (const section of cabinet.sections) {
-    const part = el("div", `section${section.lit ? " lit" : ""}`, el("span", "", `Section ${section.number}`));
+    const part = el("div", `section${section.lit ? " lit" : ""}${section.located ? " located" : ""}`, el("span", "", `Section ${section.number}`));
     for (const drawer of section.drawers) {
-      const row = el("div", `drawer${drawer.open ? " open" : ""}`, el("span", "", `Drawer ${drawer.number}`));
+      const row = el("div", `drawer${drawer.open ? " open" : ""}${drawer.located ? " located" : ""}`, el("span", "", `Drawer ${drawer.number}`));
       for (const bin of drawer.bins) {
-        const cell = el("div", `bin${bin.label ? "" : " empty"}${bin.open ? " open" : ""}`);
+        const cell = el("div", `bin${bin.label ? "" : " empty"}${bin.open ? " open" : ""}${bin.located ? " located" : ""}`);
         cell.dataset.testid = `bin-${bin.id}`;
         cell.title = `${bin.id}${bin.label ? `: ${bin.label}` : ""}`;
         cell.append(el("small", "", `Bin ${String(bin.number).padStart(2, "0")}`));
