@@ -1,0 +1,60 @@
+{
+  "_comment": "UI release rules, the single source for the screens (Releases.cs) and the locator map. Keys of the maps are the authored (v1) control names or texts. build.bat copies this file next to the exe.",
+  "releases": ["v1", "v2", "v3", "v4"],
+  "schemes": {"v1": "authored", "v2": "renamed", "v3": "random", "v4": "random"},
+  "descriptions": {
+    "v1": "Baseline: the client as written.",
+    "v2": "Redesign: every AutomationId renamed, button and window texts changed, two pairs of fields swapped. Labels are stable.",
+    "v3": "Dynamic: v2's texts and swaps, with a random AutomationId for every control on every launch (fixed with --release-seed).",
+    "v4": "Structural: v3, plus reworded labels (so field Names change), five buttons that become hyperlinks and one more swap."
+  },
+  "names": {
+    "v2": {
+      "MainForm": "frmRxStation", "WitnessForm": "frmRxSecondSignOff",
+      "lblUser": "rxBandUser", "lblStation": "rxBandStation", "btnSignOut": "rxBandLogOut",
+      "pnlLogin": "rxLoginView", "pnlFingerprint": "rxLoginFinger", "pnlBadge": "rxLoginBadge", "pnlPassword": "rxLoginForm",
+      "txtUser": "rxLoginStaff", "txtPassword": "rxLoginSecret", "btnSignIn": "rxLoginGo", "lblLoginMessage": "rxLoginNotice",
+      "pnlWork": "rxWorkView", "tabMain": "rxTabs", "tabDispense": "rxTabRemove", "tabHistory": "rxTabLog",
+      "txtSearch": "rxFindText", "btnSearch": "rxFindGo", "btnClearSearch": "rxFindReset", "lvResults": "rxFindList",
+      "lblSearchMessage": "rxFindNotice",
+      "grpLocation": "rxWhereBox", "lblMedicine": "rxWhereDrug", "lblMedicineInfo": "rxWhereFacts", "cboLocation": "rxWhereBin",
+      "btnCabinet": "rxTileCab", "btnSection": "rxTileSec", "btnDrawer": "rxTileDrw", "btnBin": "rxTileBin", "lblStep": "rxWhereHint",
+      "grpDispense": "rxRemoveBox", "rbPatient": "rxForPatient", "rbNurse": "rxForNurse", "cboRecipient": "rxForWhom",
+      "txtQuantity": "rxHowMany", "btnStart": "rxRemoveBegin", "txtCount": "rxBlindCount", "btnConfirm": "rxRemoveDone",
+      "btnCancelDispense": "rxRemoveStop", "lblDispenseMessage": "rxRemoveNotice",
+      "lvHistory": "rxLogList", "btnRefreshHistory": "rxLogReload",
+      "lblWitnessPrompt": "rxSignOffHint", "txtWitnessUser": "rxSignOffStaff", "txtWitnessPassword": "rxSignOffSecret",
+      "lblWitnessMessage": "rxSignOffNotice", "btnWitnessVerify": "rxSignOffApprove", "btnWitnessCancel": "rxSignOffAbort"
+    }
+  },
+  "text": {
+    "v2": {
+      "PharmacyAssist - Harbor Health Pharmacy": "PharmacyAssist 2 - Harbor Health",
+      "Sign in": "Log in", "Sign out": "Log out", "Search": "Find", "Clear": "Reset",
+      "Start dispense": "Begin removal", "Confirm removal": "Done", "Cancel dispense": "Stop", "Refresh": "Reload",
+      "Witness required": "Second sign-off", "Verify": "Approve", "Dispense": "Remove", "History": "Log"
+    },
+    "v3": {
+      "PharmacyAssist - Harbor Health Pharmacy": "PharmacyAssist 2 - Harbor Health",
+      "Sign in": "Log in", "Sign out": "Log out", "Search": "Find", "Clear": "Reset",
+      "Start dispense": "Begin removal", "Confirm removal": "Done", "Cancel dispense": "Stop", "Refresh": "Reload",
+      "Witness required": "Second sign-off", "Verify": "Approve", "Dispense": "Remove", "History": "Log"
+    },
+    "v4": {
+      "PharmacyAssist - Harbor Health Pharmacy": "PharmacyAssist 2 - Harbor Health",
+      "Sign in": "Log in", "Sign out": "Log out", "Search": "Find", "Clear": "Reset",
+      "Start dispense": "Begin removal", "Confirm removal": "Done", "Cancel dispense": "Stop", "Refresh": "Reload",
+      "Witness required": "Second sign-off", "Verify": "Approve", "Dispense": "Remove", "History": "Log",
+      "User name:": "Staff ID:", "Password:": "PIN or password:", "Medicine:": "Find medicine:", "Bin:": "Storage bin:",
+      "Recipient:": "Give to:", "Quantity:": "How many:", "Left in bin:": "Remaining count:"
+    }
+  },
+  "types": {
+    "v4": {"btnSignOut": "link", "btnClearSearch": "link", "btnCancelDispense": "link", "btnRefreshHistory": "link", "btnWitnessCancel": "link"}
+  },
+  "swaps": {
+    "v2": [["txtUser", "txtPassword"], ["cboRecipient", "txtQuantity"]],
+    "v3": [["txtUser", "txtPassword"], ["cboRecipient", "txtQuantity"]],
+    "v4": [["txtUser", "txtPassword"], ["cboRecipient", "txtQuantity"], ["txtWitnessUser", "txtWitnessPassword"]]
+  }
+}

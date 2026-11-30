@@ -1,0 +1,20 @@
+# The UI suite for the PharmacyAssist touch client (Python, pytest + pywinauto). The client is C#: see client\build.bat.
+[project]
+name = "pharmacy-assist-ui-suite"
+version = "0.1.0"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# no:faulthandler: COM raises first-chance RPC exceptions it handles itself. --basetemp: Windows Temp trips pytest.
+addopts = "-ra --basetemp=.pytest-tmp -p no:faulthandler"
+markers = [
+    "catches(defect): the planted defect this test is there to catch (tools/defect_matrix.py checks it does)",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]

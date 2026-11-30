@@ -1,0 +1,5 @@
+# The UI suite for the PharmacyAssist touch client, and its defect matrix. Windows only. It starts the server and
+# the twin with the service's own environment (..\.venv) unless pointed at running containers.
+pywinauto==0.6.9
+pytest>=8
+ruff

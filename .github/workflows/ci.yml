@@ -206,11 +206,96 @@ jobs:
           ruff check screens tests tools || exit /b 1
           python -m pytest --collect-only -q
 
+  # PharmacyAssist: the server and the digital twin (one image, two roles), tested offline with the twin in process.
+  sut-pharmacy-assist:
+    name: pharmacy assist
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: pharmacy-assist
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
+        with:
+          python-version: "3.12"
+      - name: install
+        run: python -m pip install -r requirements.txt pytest pytest-cov ruff
+      - name: lint
+        run: ruff check pharmacy_assist tests
+      - name: offline tests + 95% coverage gate
+        run: python -m pytest -q --cov
+      - name: docker image builds
+        run: docker compose build
+
+  # PharmacyAssist's WinForms touch client: built with the C# compiler that ships with Windows. The UI suite drives
+  # the real client and needs an interactive desktop, so here it is only linted and collected.
+  sut-pharmacy-assist-client:
+    name: pharmacy assist client (Windows)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: cmd
+        working-directory: pharmacy-assist
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - name: build the client (warnings are errors)
+        run: client\build.bat
+      - name: self-test
+        run: client\bin\pharmacyassist-cli.exe --self-test
+      - name: locator maps for every release
+        run: |
+          for %%r in (v1 v2 v3 v4) do client\bin\pharmacyassist-cli.exe --locator-map %%r --release-seed 1 --out %RUNNER_TEMP%\locator-map-%%r.json || exit /b 1
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
+        with:
+          python-version: "3.12"
+      - name: lint the UI suite (it drives the real client, so it runs locally)
+        working-directory: pharmacy-assist/uitests
+        run: |
+          python -m pip install -r requirements.txt || exit /b 1
+          ruff check screens tests tools || exit /b 1
+          python -m pytest --collect-only -q
+
+  # PharmacyAssist's UI suite against the real touch client. GitHub's Windows runners have their own desktop, so
+  # pywinauto can drive the client here instead of on a developer's machine. The suite starts its own server and
+  # twin from pharmacy-assist\.venv; the defect matrix then proves every planted defect is caught. It does not gate
+  # image publishing: a desktop run is slower and more timing-sensitive than the other jobs.
+  ui-pharmacy-assist:
+    name: pharmacy assist UI suite (Windows desktop)
+    needs: [sut-pharmacy-assist, sut-pharmacy-assist-client]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: cmd
+        working-directory: pharmacy-assist
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
+        with:
+          python-version: "3.12"
+      - name: the server and twin environment
+        run: |
+          python -m venv .venv || exit /b 1
+          .venv\Scripts\python -m pip install -r requirements.txt
+      - name: the UI suite environment
+        working-directory: pharmacy-assist/uitests
+        run: |
+          python -m venv .venv || exit /b 1
+          .venv\Scripts\python -m pip install -r requirements.txt
+      - name: build the client
+        run: client\build.bat
+      - name: UI suite (clean build)
+        working-directory: pharmacy-assist/uitests
+        run: .venv\Scripts\python -m pytest -q --no-build
+      - name: defect matrix (every planted defect is caught)
+        working-directory: pharmacy-assist/uitests
+        run: .venv\Scripts\python tools\defect_matrix.py
+
   # After every app's tests pass on main: publish the images TruAssure's pilot tests run (black-box, over HTTP).
   # Tags: sha-<commit> (what TruAssure pins) and latest.
   publish-images:
     name: publish images
-    needs: [sut-llm-factory, sut-chat-assistant, sut-claims-agent, sut-expense-agent, sut-multi-agent-desk, sut-automation-lab, sut-billing-service, sut-policy-desk]
+    needs: [sut-llm-factory, sut-chat-assistant, sut-claims-agent, sut-expense-agent, sut-multi-agent-desk, sut-automation-lab, sut-billing-service, sut-policy-desk, sut-pharmacy-assist, sut-pharmacy-assist-client]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -224,7 +309,7 @@ jobs:
         run: |
           OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
           TAG="sha-${GITHUB_SHA::7}"
-          for app in claims-agent:harbor-claims-agent expense-agent:harbor-expense-agent multi-agent-desk:harbor-member-desk chat-assistant:harbor-chat-assistant automation-lab:harbor-automation-lab billing-service:harbor-billing-service; do
+          for app in claims-agent:harbor-claims-agent expense-agent:harbor-expense-agent multi-agent-desk:harbor-member-desk chat-assistant:harbor-chat-assistant automation-lab:harbor-automation-lab billing-service:harbor-billing-service pharmacy-assist:harbor-pharmacy-assist; do
             dir="${app%%:*}"; name="${app##*:}"; ref="ghcr.io/$OWNER/$name"
             docker build -f "$dir/Dockerfile" \
               --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \

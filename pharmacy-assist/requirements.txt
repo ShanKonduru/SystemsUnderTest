@@ -1,0 +1,7 @@
+# Runtime dependencies of the PharmacyAssist server and its digital twin (one image, two roles). No LLM, so no
+# common/harbor_llm.
+fastapi>=0.115
+uvicorn[standard]>=0.30
+httpx>=0.27              # the server calls the twin
+pydantic>=2.7
+python-dotenv>=1.0

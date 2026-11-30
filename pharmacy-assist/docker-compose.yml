@@ -1,0 +1,60 @@
+# PharmacyAssist (system under test): the digital twin of the station's hardware and the server, in two containers.
+#   docker compose -f pharmacy-assist/docker-compose.yml up -d --build
+#   open http://127.0.0.1:8610                 the twin's simulator: fingers, badges, barcodes, the cabinets
+#   pharmacy-assist\start_pharmacy_assist.bat  the WinForms touch client on the host (talks to 127.0.0.1:8600)
+# Settings come from the repo root's .env (PHARMACY_*, TWIN_*); no LLM.
+name: harbor-pharmacy-assist
+
+x-image: &image
+  build:
+    context: ..
+    dockerfile: pharmacy-assist/Dockerfile
+  image: harbor-mutual/pharmacy-assist:dev
+  env_file:
+    - path: ${SUT_ENV_FILE:-../.env}
+      format: raw          # values used as written: a $ in a password stays a $
+      required: false
+  restart: unless-stopped
+
+services:
+  pharmacy-twin:
+    <<: *image
+    command: ["python", "-m", "pharmacy_assist", "twin", "--host", "0.0.0.0"]
+    environment:
+      TWIN_DATA: /app/data
+      # /sandbox/status and /sandbox/reset need this token; empty refuses them all.
+      TWIN_SANDBOX_TOKEN: ${TWIN_SANDBOX_TOKEN:-}
+    ports:
+      - "127.0.0.1:${TWIN_PORT:-8610}:8610"     # localhost only
+    volumes:
+      - ${TWIN_DATA_DIR:-./data/twin}:/app/data  # twin.json: what is really in the bins
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8610/healthz', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      start_period: 10s
+      retries: 3
+
+  pharmacy-server:
+    <<: *image
+    environment:
+      PHARMACY_DATA: /app/data
+      # The station hardware. A proxy can be put in front of the twin by pointing this at it.
+      PHARMACY_TWIN_URL: ${PHARMACY_TWIN_URL:-http://pharmacy-twin:8610}
+      # Fixed "today" so records are reproducible between runs.
+      PHARMACY_TODAY: ${PHARMACY_TODAY:-2026-11-03}
+      PHARMACY_PASSWORD: ${PHARMACY_PASSWORD:-harbor}
+      PHARMACY_SANDBOX_TOKEN: ${PHARMACY_SANDBOX_TOKEN:-}
+      PHARMACY_DEFECTS: ${PHARMACY_DEFECTS:-}   # test runs only: a "buggy build" (see pharmacy_assist/defects.py)
+    ports:
+      - "127.0.0.1:${PHARMACY_PORT:-8600}:8600"  # localhost only
+    volumes:
+      - ${PHARMACY_DATA_DIR:-./data/server}:/app/data   # pharmacy.db: the system of record
+    depends_on:
+      pharmacy-twin: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8600/healthz', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      start_period: 10s
+      retries: 3

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pharmacy Twin</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="bar">
+    <h1>Pharmacy station twin</h1>
+    <span id="link" class="pill">connecting…</span>
+  </header>
+  <main class="layout">
+    <section class="devices" aria-label="Readers">
+      <div class="device" data-testid="fingerprint-reader">
+        <h2>Fingerprint reader</h2>
+        <label for="finger">Finger</label>
+        <select id="finger"></select>
+        <button id="place-finger" type="button">Place finger</button>
+      </div>
+      <div class="device" data-testid="rfid-reader">
+        <h2>RFID badge reader</h2>
+        <label for="badge">Badge</label>
+        <select id="badge"></select>
+        <button id="tap-badge" type="button">Tap badge</button>
+      </div>
+      <div class="device" data-testid="barcode-scanner">
+        <h2>Barcode scanner</h2>
+        <label for="package">Package</label>
+        <select id="package"></select>
+        <label for="code">or type a code</label>
+        <input id="code" inputmode="numeric" autocomplete="off" placeholder="0312345000011">
+        <button id="scan" type="button">Scan</button>
+      </div>
+      <p id="said" class="said" role="status"></p>
+      <div class="log">
+        <h2>Twin log</h2>
+        <ol id="log"></ol>
+      </div>
+    </section>
+    <section id="cabinets" class="cabinets" aria-label="Cabinets"></section>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>

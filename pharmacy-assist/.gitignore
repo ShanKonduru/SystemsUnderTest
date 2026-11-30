@@ -1,0 +1,13 @@
+# The service's virtual environment and caches
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+# WinForms client build output (client\build.bat)
+client/bin/
+*.pdb
+# The UI suite's virtual environment and per-run folders
+uitests/.venv/
+uitests/.pytest-tmp/
+uitests/.pytest_cache/
+# The system of record and the twin's state (pharmacy-assist/data/) are ignored by the root .gitignore.

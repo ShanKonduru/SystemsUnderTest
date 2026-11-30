@@ -1,0 +1,58 @@
+:root {
+  --bg: #f4f6f8; --panel: #ffffff; --ink: #1d2733; --muted: #5d6b7a; --line: #d5dce3;
+  --accent: #0f766e; --accent-ink: #ffffff; --lit: #fde68a; --lit-line: #d97706;
+  --open: #ccfbf1; --open-line: #0f766e; --locked: #94a3b8; --unlocked: #16a34a; --empty: #eef1f4;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111820; --panel: #1a232d; --ink: #e6edf3; --muted: #9aa8b6; --line: #2e3a46;
+    --accent: #2dd4bf; --accent-ink: #062925; --lit: #713f12; --lit-line: #f59e0b;
+    --open: #134e4a; --open-line: #2dd4bf; --locked: #64748b; --unlocked: #4ade80; --empty: #222c37;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111820; --panel: #1a232d; --ink: #e6edf3; --muted: #9aa8b6; --line: #2e3a46;
+  --accent: #2dd4bf; --accent-ink: #062925; --lit: #713f12; --lit-line: #f59e0b;
+  --open: #134e4a; --open-line: #2dd4bf; --locked: #64748b; --unlocked: #4ade80; --empty: #222c37;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.4 "Segoe UI", system-ui, sans-serif; }
+.bar { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px;
+  background: var(--panel); border-bottom: 1px solid var(--line); }
+h1 { font-size: 18px; margin: 0; }
+h2 { font-size: 14px; margin: 0 0 8px; }
+.pill { font-size: 12px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.pill.ok { color: var(--unlocked); border-color: var(--unlocked); }
+.layout { display: grid; grid-template-columns: 300px 1fr; gap: 16px; padding: 16px; }
+@media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+.devices { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.device, .log, .cabinet { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+.device label { display: block; color: var(--muted); font-size: 12px; margin: 6px 0 2px; }
+select, input { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--bg); color: var(--ink); font: inherit; }
+button { margin-top: 10px; width: 100%; padding: 8px; border: 0; border-radius: 6px; background: var(--accent);
+  color: var(--accent-ink); font: inherit; font-weight: 600; cursor: pointer; }
+.said { min-height: 1.4em; margin: 0; color: var(--muted); }
+.log ol { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow: auto; font-size: 12px; }
+.log li { padding: 3px 0; border-bottom: 1px dashed var(--line); color: var(--muted); }
+.log li b { color: var(--ink); font-weight: 600; }
+.cabinets { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; min-width: 0; }
+@media (max-width: 520px) { .cabinets { grid-template-columns: 1fr; } }
+.cabinet { border-width: 3px; border-color: var(--locked); }
+.cabinet.unlocked { border-color: var(--unlocked); }
+.cabinet header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+.door { font-size: 12px; color: var(--muted); }
+.cabinet.unlocked .door { color: var(--unlocked); font-weight: 600; }
+.section { border: 2px solid var(--line); border-radius: 6px; padding: 6px; margin-top: 8px; }
+.section.lit { border-color: var(--lit-line); box-shadow: 0 0 0 3px var(--lit) inset; }
+.section > span { font-size: 12px; color: var(--muted); }
+.drawer { display: grid; grid-template-columns: 64px repeat(6, 1fr); gap: 4px; align-items: stretch; margin-top: 4px;
+  padding: 3px; border-radius: 4px; border: 1px solid transparent; }
+.drawer.open { background: var(--open); border-color: var(--open-line); }
+.drawer > span { font-size: 11px; color: var(--muted); align-self: center; }
+.bin { min-height: 40px; border: 1px solid var(--line); border-radius: 4px; padding: 2px 4px; font-size: 11px;
+  background: var(--panel); overflow: hidden; }
+.bin.empty { background: var(--empty); color: var(--muted); }
+.bin.open { background: var(--lit); border: 2px solid var(--lit-line); }
+.bin b { display: block; font-size: 13px; }
+.bin small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
