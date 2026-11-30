@@ -122,6 +122,14 @@ Days remaining count from the endorsement date to the day before renewal, both i
 BR-09. The adjustment is rounded half-up to cents. A positive adjustment is charged, a negative one refunded. A
 cancelled policy can't be changed.
 
+**BR-24 Plan changes.** A member can move an active policy to another plan (BR-05) during its term. The installments
+already paid stay as they are. The premium not paid yet (the annual premium minus the premium of the installments
+paid, without their fees) is spread over the new plan's installments still to come: the due dates the new plan would
+have had from the effective date (BR-07) that fall after the day of the change. It is split evenly in whole cents,
+leftover cents on the first of them (BR-05), and each carries the new plan's fee (BR-06). A change is refused when no
+due date of the new plan is left in the term, when nothing is left to pay, and for a policy that isn't active. For
+the portal's plan page, each plan's yearly cost is the annual premium plus a year of its installment fees.
+
 ## Renewals
 
 **BR-09 Term.** A policy runs 12 months: it renews on the same day of the month as its effective date, a year later

@@ -168,6 +168,16 @@ class Store:
             )
         return fee
 
+    def change_plan(self, policy_id: str, plan: str, installments: list[Installment]) -> None:
+        """Replaces the policy's unpaid installments with `installments` on `plan` (BR-24)."""
+        with self._db() as conn:
+            conn.execute("DELETE FROM installments WHERE policy_id = ? AND paid_on IS NULL", (policy_id,))
+            conn.executemany(
+                "INSERT INTO installments VALUES (?, ?, ?, ?, ?, NULL, NULL, NULL)",
+                [(policy_id, i.number, i.due_date.isoformat(), fmt(i.amount), fmt(i.fee)) for i in installments],
+            )
+            conn.execute("UPDATE policies SET plan = ? WHERE id = ?", (plan, policy_id))
+
     def cancel(self, policy_id: str, cancel_date: date, refund: Decimal) -> None:
         with self._db() as conn:
             conn.execute(

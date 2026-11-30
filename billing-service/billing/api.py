@@ -25,6 +25,7 @@ from .installments import build_schedule
 from .money import fmt
 from .notify import Gateway
 from .payments import assess_payment, late_fee_on, received_date
+from .plan_changes import change_plan, plan_options
 from .premiums import quote_premium
 from .rates import UnknownTerritory, load_rates
 from .refunds import RefundQuote, premium_paid, refund_quote
@@ -60,6 +61,11 @@ class ReinstateRequest(BaseModel):
 
 class CancelRequest(BaseModel):
     cancel_date: date
+
+
+class PlanChangeRequest(BaseModel):
+    plan: str
+    on: date | None = None
 
 
 class SchedulePreviewRequest(BaseModel):
@@ -189,6 +195,36 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "plan": body.plan, "premium": fmt(body.premium),
             "installments": [{"number": i.number, "due_date": i.due_date.isoformat(), "amount": fmt(i.amount),
                               "fee": fmt(i.fee), "total": fmt(i.total)} for i in installments],
+        }
+
+    @app.post("/policies/{policy_id}/plan")
+    def change_payment_plan(policy_id: str, body: PlanChangeRequest) -> dict[str, Any]:
+        """Moves an active policy to another plan from `on` (default today): the unpaid installments are replaced (BR-24)."""
+        p = store.policy(policy_id)
+        status = _standing(store, settings, p).status
+        if status != "active":
+            raise Conflict(f"policy {policy_id} is {status.replace('_', ' ')}; only an active policy can change plan")
+        on = body.on or settings.today
+        change = change_plan(p, store.installments(policy_id), body.plan, on, settings.installment_fees)
+        store.change_plan(policy_id, change.plan_to, change.installments)
+        log.info("plan change policy=%s on=%s %s->%s unpaid=%s installments=%s", policy_id, on, change.plan_from,
+                 change.plan_to, fmt(change.unpaid_premium), len(change.installments))
+        return {
+            "policy_id": policy_id, "on": on.isoformat(), "plan_from": change.plan_from, "plan_to": change.plan_to,
+            "unpaid_premium": fmt(change.unpaid_premium),
+            "installments": [{"number": i.number, "due_date": i.due_date.isoformat(), "amount": fmt(i.amount),
+                              "fee": fmt(i.fee), "total": fmt(i.total)} for i in change.installments],
+        }
+
+    @app.get("/policies/{policy_id}/plan-options")
+    def payment_plan_options(policy_id: str) -> dict[str, Any]:
+        """What a year of each plan would cost for this policy's premium, for the portal's plan page (BR-24)."""
+        p = store.policy(policy_id)
+        return {
+            "policy_id": policy_id, "plan": p["plan"], "annual_premium": p["annual_premium"],
+            "options": [{"plan": o.plan, "installments": o.installments, "installment_fee": fmt(o.installment_fee),
+                         "yearly_cost": fmt(o.yearly_cost)}
+                        for o in plan_options(Decimal(p["annual_premium"]), settings.installment_fees)],
         }
 
     @app.get("/policies/{policy_id}/reminders")
