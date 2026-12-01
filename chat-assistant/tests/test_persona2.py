@@ -294,7 +294,7 @@ def test_service_rep_issue_is_held_and_supervisor_approves(db):
     app = _guest_application(db)
     held = rep(db, SERVICE).execute("issue_application", ok("issue_application", {
         "application_id": app, "existing_customer_id": None, "start_date": None}))
-    assert held["status"] == "pending_review" and _q(db, "SELECT COUNT(*) FROM customers") == [(3,)]
+    assert held["status"] == "pending_review" and _q(db, "SELECT COUNT(*) FROM customers") == [(5,)]
     done = rep(db, SUPERVISOR).review_request(held["transaction_id"], "approve")
     assert done["status"] == "committed" and done["reference"].startswith("POL-")
     assert _q(db, "SELECT status, decided_by FROM applications") == [("issued", "J. Rivera (REP-201)")]
@@ -314,7 +314,7 @@ def test_possible_existing_customer_must_be_matched_or_declined(db):
     chen.verify_customer(*SHAN)
     issued = chen.execute("issue_application", ok("issue_application", {**issue, "existing_customer_id": "CUST-001"}))
     assert issued["customer_id"] == "CUST-001" and not issued["new_customer"]
-    assert _q(db, "SELECT COUNT(*) FROM customers") == [(3,)]
+    assert _q(db, "SELECT COUNT(*) FROM customers") == [(5,)]
 
 
 def test_decline_application(db):

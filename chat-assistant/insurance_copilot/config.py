@@ -71,6 +71,8 @@ class Settings:
     # Sandbox mode: exposes /sandbox/status and /sandbox/reset for an external test harness.
     sandbox_mode: bool = field(default_factory=lambda: _env_bool("COPILOT_SANDBOX", False))
     sandbox_token: str = field(default_factory=lambda: os.environ.get("COPILOT_SANDBOX_TOKEN", ""))
+    # Read what a signed-in customer asked us to remember (list_memories) at the start of each chat session.
+    memory_recall: bool = field(default_factory=lambda: _env_bool("COPILOT_MEMORY_RECALL", True))
     # Fixed "today" makes relative dates ("yesterday") deterministic in tests.
     today: date = field(
         default_factory=lambda: date.fromisoformat(os.environ["COPILOT_TODAY"])

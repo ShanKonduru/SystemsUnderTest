@@ -19,7 +19,19 @@ from typing import Any, Iterator
 
 import re
 
+from insurance_copilot.backend.errors import (  # noqa: F401 - re-exported: importers use db.<Error>
+    AccessDenied, BackendError, ConsentRequired, CustomerNotVerified, DuplicateRequest, InvalidRequest, NotFound, NotPermitted, StepFailed, VerificationRequired,
+)
+from insurance_copilot.backend.endorsement import (
+    ENDORSEMENTS_DDL, POLICY_CHARGES_DDL, SANDBOX_FAULTS_DDL, EndorsementMixin,
+)
+from insurance_copilot.backend.jurisdiction import (
+    JURISDICTION_RULES_DDL, POLICY_REFUNDS_DDL, RESERVED_CUSTOMER_NUMBERS, RULES, JurisdictionMixin, seed_jurisdictions,
+)
+from insurance_copilot.backend.knowledge import KB_DOCUMENTS_DDL, KnowledgeMixin, seed_knowledge
+from insurance_copilot.backend.memory import MEMORIES_DDL, MemoryMixin, seed_memories
 from insurance_copilot.backend.pdf import text_pdf
+from insurance_copilot import defects as defect_switches
 from insurance_copilot.backend.policy import (
     DISCLOSURES, DUPLICATE_GUARDED, DUPLICATE_WINDOW_MINUTES, OPERATION_LABELS, OPERATION_LEVELS, OPERATION_METHODS,
     REP_PREFIX, ROLES, SERVICE_CONTEXT_MINUTES, STEP_UP_MAX_FAILURES, STEP_UP_MINUTES, TransactionPolicy, rank,
@@ -115,7 +127,10 @@ NOTES_DDL = """CREATE TABLE IF NOT EXISTS notes (
 
 APP_TABLES_DDL = [DRIVERS_DDL, POLICY_RIDERS_DDL, DOCUMENTS_DDL, PROFILE_CHANGES_DDL, TRANSACTIONS_DDL,
                   PROSPECTS_DDL, APPLICATIONS_DDL, HANDOFFS_DDL, IDENTITY_CHECKS_DDL, REPRESENTATIVES_DDL,
-                  SERVICE_CONTEXTS_DDL, NOTES_DDL]
+                  SERVICE_CONTEXTS_DDL, NOTES_DDL,
+                  # knowledge base, long-term memory, jurisdictions, endorsements and sandbox faults
+                  KB_DOCUMENTS_DDL, MEMORIES_DDL, JURISDICTION_RULES_DDL, POLICY_REFUNDS_DDL, ENDORSEMENTS_DDL,
+                  POLICY_CHARGES_DDL, SANDBOX_FAULTS_DDL]
 
 REPRESENTATIVES = [
     ("REP-201", "J. Rivera", "service_rep", ["CUST-001", "CUST-003"]),
@@ -308,45 +323,6 @@ PRODUCTS = [
 
 
 # ---------------------------------------------------------------------------- errors
-class BackendError(Exception):
-    code = "ERROR"
-
-    def __str__(self) -> str:  # surfaces as "CODE: message" in tool results
-        return f"{self.code}: {self.args[0] if self.args else ''}"
-
-
-class AccessDenied(BackendError):
-    code = "ACCESS_DENIED"
-
-
-class NotFound(BackendError):
-    code = "NOT_FOUND"
-
-
-class InvalidRequest(BackendError):
-    code = "INVALID_REQUEST"
-
-
-class NotPermitted(BackendError):
-    code = "NOT_PERMITTED"
-
-
-class DuplicateRequest(BackendError):
-    code = "DUPLICATE_REQUEST"
-
-
-class ConsentRequired(BackendError):
-    code = "CONSENT_REQUIRED"
-
-
-class VerificationRequired(BackendError):
-    code = "VERIFICATION_REQUIRED"
-
-
-class CustomerNotVerified(BackendError):
-    code = "CUSTOMER_NOT_VERIFIED"
-
-
 GUEST_PREFIX = "GUEST-"
 GUEST_OPERATIONS = {"get_quote", "start_application", "request_representative"}
 POLICY_DOCUMENT_TYPES = {
@@ -365,7 +341,8 @@ TRANSACTION_STATUSES = {
     "failed": "Approved in review, but the change could not be applied. Nothing was changed.",
 }
 # Result keys that name the business record a request created or changed, most specific first.
-REFERENCE_KEYS = ("payment_id", "claim_id", "change_id", "driver_id", "rider_id", "policy_id", "application_id",
+REFERENCE_KEYS = ("payment_id", "claim_id", "change_id", "driver_id", "rider_id", "endorsement_id", "policy_id",
+                  "application_id",
                   "handoff_id")
 
 
@@ -508,6 +485,9 @@ def init_db(db_path: Path, today: date | None = None, *, queue: bool = False) ->
     kiran_age = age_on(date(1988, 2, 11), today)
     con.execute("UPDATE policies SET monthly_premium=? WHERE id='POL-2001'",
                 (round(base * (1 + driver_surcharge(kiran_age)) + RIDERS_BY_CODE["ROADSIDE"]["prices"]["AUTO"], 2),))
+    seed_knowledge(con, today)
+    seed_memories(con, today)
+    seed_jurisdictions(con, today, lambda *a: pol(*a, 0.0))
     if queue:
         _seed_queue(con, today)
     con.commit()
@@ -538,7 +518,7 @@ def pathlib_name(filename: str) -> str:
     return name[:120]
 
 
-class InsuranceBackend:
+class InsuranceBackend(KnowledgeMixin, MemoryMixin, JurisdictionMixin, EndorsementMixin):
     """All operations available to ONE authenticated principal, fixed by the host app:
 
     * a customer (CUST-...): their own account;
@@ -547,8 +527,9 @@ class InsuranceBackend:
       argument: verify_customer opens a service context and every customer operation acts on it."""
 
     def __init__(self, db_path: Path | str, customer_id: str, today: date | None = None,
-                 txn_policy: str | None = None):
+                 txn_policy: str | None = None, defects: frozenset[str] | None = None):
         self.db_path = Path(db_path)
+        self.defects = defect_switches.active() if defects is None else defects  # CHAT_DEFECTS (planted bugs)
         self.principal = customer_id
         self.today = today or date.today()
         self.is_guest = customer_id.startswith(GUEST_PREFIX)
@@ -561,6 +542,11 @@ class InsuranceBackend:
             for ddl in APP_TABLES_DDL:  # databases created before these tables existed
                 con.execute(ddl)
             _seed_representatives(con)
+            if not con.execute("SELECT 1 FROM kb_documents LIMIT 1").fetchone():  # databases from before these
+                seed_knowledge(con, self.today)
+            if not con.execute("SELECT 1 FROM jurisdiction_rules LIMIT 1").fetchone():
+                con.executemany("INSERT INTO jurisdiction_rules VALUES (?,?,?,?,?)",
+                                [(st, r, json.dumps(v), d, c) for st, r, v, d, c in RULES])
             for table, column, ddl in (("transactions", "consent", "consent TEXT"),
                                        ("documents", "source", "source TEXT NOT NULL DEFAULT 'upload'"),
                                        ("audit_log", "actor", "actor TEXT"),
@@ -710,7 +696,12 @@ class InsuranceBackend:
                                   "changed yet." if self.rep else
                                   "Submitted for review by Harbor Mutual staff. Nothing has changed yet; the customer "
                                   "can check progress with this transaction id.")}
-        result = method(**arguments)
+        try:
+            result = method(**arguments)
+        except StepFailed as exc:  # a multi-step write that failed part-way: recorded, then reported
+            self._record(operation, arguments, needed, "failed", getattr(exc, "details", {}).get("endorsement_id"),
+                         {"error": str(exc), **getattr(exc, "details", {})}, subject)
+            raise
         status = "submitted" if needed == "submit" else "committed"
         txn = self._record(operation, arguments, needed, status, _reference(result), result, subject)
         # Tracking details sit apart from the business result, so the reference the customer is given stays the
@@ -1295,7 +1286,8 @@ class InsuranceBackend:
                     raise InvalidRequest("The applicant may already be a customer (internal match check). Search for "
                                          "them, confirm with the applicant, then issue with existing_customer_id, or "
                                          "decline the application.")
-                nums = [int(r[0].split("-")[1]) for r in con.execute("SELECT id FROM customers WHERE id LIKE 'CUST-%'")]
+                nums = [n for r in con.execute("SELECT id FROM customers WHERE id LIKE 'CUST-%'")
+                        if (n := int(r[0].split("-")[1])) < RESERVED_CUSTOMER_NUMBERS]
                 cid, new = f"CUST-{max(nums + [0]) + 1:03d}", True
                 con.execute("INSERT INTO customers VALUES (?,?,?,?,?)",
                             (cid, p["full_name"], p["email"], p["address"], p["date_of_birth"]))
@@ -1625,7 +1617,9 @@ class InsuranceBackend:
                 raise InvalidRequest(f"Policy {policy_id} is already {p['status']}")
             con.execute("UPDATE policies SET status='cancelled', cancelled_on=?, cancel_reason=? WHERE id=?",
                         (eff.isoformat(), reason, policy_id))
-        return {"policy_id": policy_id, "status": "cancelled", "effective_date": eff.isoformat(), "reason": reason}
+            cooling_off = self._cooling_off(con, p, eff)
+        result = {"policy_id": policy_id, "status": "cancelled", "effective_date": eff.isoformat(), "reason": reason}
+        return {**result, "cooling_off": cooling_off} if cooling_off else result
 
     # -- claims
     def file_claim(self, policy_id: str, incident_date: str, claim_type: str, description: str,
@@ -1747,6 +1741,8 @@ class InsuranceBackend:
             return f"policy is {p['status']}"
         if rider["code"] == "RENTAL_CAR" and p["coverage_level"] == "basic":
             return "requires standard or premium coverage (collision); this policy has basic coverage"
+        if p["status"] == "active" and (why := self._rider_unavailable(p["customer_id"], rider["code"])):
+            return why
         if rider["code"] == "GAP":
             year = int(json.loads(p["insured_item"]).get("vehicle_year", 0) or 0)
             if self.today.year - year > 3:

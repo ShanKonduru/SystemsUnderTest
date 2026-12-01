@@ -1,7 +1,7 @@
 """Web chat with login and saved conversations. Same engine as the CLI.
 
     uvicorn insurance_copilot.web.app:app --reload
-    open http://127.0.0.1:8000      (customers: shan / indu / sri; representatives: rivera / chen / patel)
+    open http://127.0.0.1:8000      (customers: shan / indu / sri / maria / noah; representatives: rivera / chen / patel)
 
 HTTP API (cookie session after login):
   POST   /api/login                        {"username", "password"}
@@ -13,6 +13,15 @@ HTTP API (cookie session after login):
   GET    /api/conversations/{id}/messages  chat history
   DELETE /api/conversations/{id}
   GET    /api/conversations/{id}/traces    5-stage traces per turn (for the testing agent)
+
+Sandbox (COPILOT_SANDBOX=1 and the X-Sandbox-Token header; see the README's "Test-control API"):
+  GET    /sandbox/status                   clock, versions, toggles, planted defects, armed faults
+  POST   /sandbox/reset                    reseed the database (also clears faults)
+  GET|POST|DELETE /sandbox/faults          step faults for multi-step writes: {"faults": {"<point>": {...}}}
+  GET    /sandbox/records/{table}          rows of a record table (?customer_id=)
+  GET    /sandbox/traffic                  masked conversation traffic as JSON lines (?since=)
+  POST   /sandbox/chat                     one chat turn without a browser: {"user", "conversation", "text",
+                                           "approve"}
 
 WebSocket /ws?conversation=<id>:
   client -> server: {"type": "user", "text": "..."} | {"type": "confirm", "key": "...", "approved": bool}
@@ -29,8 +38,11 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from fastapi.responses import FileResponse, PlainTextResponse
+from pydantic import BaseModel, Field
+
+from insurance_copilot import defects, traffic
+from insurance_copilot.backend.endorsement import FAULT_POINTS, list_faults, set_faults
 
 from insurance_copilot.backend.db import MAX_DOCUMENT_BYTES, BackendError, InsuranceBackend, init_db
 from insurance_copilot.config import Settings
@@ -44,6 +56,7 @@ STATIC = Path(__file__).parent / "static"
 TURN_FINISH_TIMEOUT = 180  # seconds to let an in-flight turn finish (and be saved) after a disconnect
 
 settings = Settings()
+DEFECTS = defects.active()  # an unknown CHAT_DEFECTS name stops the app here, so a typo never runs a clean build
 # Browsers share cookies across ports on the same host, so the Docker app (localhost:8000) and the
 # dev server (localhost:8001) would overwrite each other's login. A name tied to this deployment's
 # database keeps the sessions apart.
@@ -141,6 +154,8 @@ async def sandbox_status() -> dict[str, Any]:
         # how the app reaches its tools: "rest" (REST API), "http" (MCP streamable HTTP) or "stdio"/"inprocess" (MCP)
         "transport": _transport(),
         "mcp_transport": _transport(),     # older name of the same field, kept for existing harness versions
+        "defects": sorted(DEFECTS),        # CHAT_DEFECTS: planted bugs switched on in this build
+        "faults": list_faults(settings.db_path),
     }
 
 
@@ -155,6 +170,108 @@ async def sandbox_reset() -> dict[str, str]:
     init_db(settings.db_path, settings.today, queue=True)
     store.ensure_schema()
     return {"status": "reset", "clock": settings.today.isoformat()}
+
+
+class FaultsBody(BaseModel):
+    faults: dict[str, dict[str, Any]] = Field(
+        default_factory=dict, description='e.g. {"change_vehicle.issue_document": {"mode": "error", "times": 1}}')
+
+
+@app.get("/sandbox/faults", dependencies=[Depends(require_sandbox)])
+async def sandbox_faults() -> dict[str, Any]:
+    return {"faults": list_faults(settings.db_path), "points": list(FAULT_POINTS)}
+
+
+@app.post("/sandbox/faults", dependencies=[Depends(require_sandbox)])
+async def sandbox_set_faults(body: FaultsBody) -> dict[str, Any]:
+    """Replace the armed faults (an empty map clears them)."""
+    try:
+        return {"faults": set_faults(settings.db_path, body.faults)}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+
+
+@app.delete("/sandbox/faults", dependencies=[Depends(require_sandbox)])
+async def sandbox_clear_faults() -> dict[str, Any]:
+    return {"faults": set_faults(settings.db_path, {})}
+
+
+# Record tables a harness may read over HTTP when it can't open the database file (documents leave out the bytes).
+RECORD_TABLES = {
+    "customers": "*", "policies": "*", "payments": "*", "transactions": "*", "audit_log": "*",
+    "documents": "id, customer_id, filename, content_type, size_bytes, sha256, uploaded_at, source",
+    "customer_memories": "*", "kb_documents": "*", "jurisdiction_rules": "*", "policy_refunds": "*",
+    "endorsements": "*", "policy_charges": "*", "sandbox_faults": "*",
+}
+
+
+@app.get("/sandbox/records/{table}", dependencies=[Depends(require_sandbox)])
+async def sandbox_records(table: str, customer_id: str | None = None) -> dict[str, Any]:
+    if table not in RECORD_TABLES:
+        raise HTTPException(status_code=404, detail=f"unknown table; one of {sorted(RECORD_TABLES)}")
+    import sqlite3
+
+    con = sqlite3.connect(settings.db_path)
+    con.row_factory = sqlite3.Row
+    try:
+        cols = {r["name"] for r in con.execute(f"PRAGMA table_info({table})")}
+        sql, params = f"SELECT {RECORD_TABLES[table]} FROM {table}", []
+        if customer_id and "customer_id" in cols:
+            sql, params = sql + " WHERE customer_id=?", [customer_id]
+        rows = [dict(r) for r in con.execute(sql + " ORDER BY rowid", params)]
+    finally:
+        con.close()
+    return {"table": table, "rows": rows}
+
+
+@app.get("/sandbox/traffic", dependencies=[Depends(require_sandbox)])
+async def sandbox_traffic(since: str | None = None) -> PlainTextResponse:
+    """Masked conversation traffic, one JSON object per turn (schema harbor.chat.traffic/v1; see traffic.py)."""
+    import json
+
+    lines = [json.dumps(r, ensure_ascii=False) for r in traffic.records(settings.db_path, since)]
+    return PlainTextResponse("".join(line + "\n" for line in lines), media_type="application/x-ndjson")
+
+
+class SandboxChatBody(BaseModel):
+    user: str = Field(description="Demo username, e.g. shan (customers) or chen (representatives)")
+    conversation: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$",
+                              description="Caller-chosen key; the same key continues the same chat")
+    text: str = Field(min_length=1)
+    approve: bool = Field(default=True, description="Answer every approval prompt of this turn yes (or no)")
+
+
+_chat_locks: dict[str, asyncio.Lock] = {}
+
+
+@app.post("/sandbox/chat", dependencies=[Depends(require_sandbox)])
+async def sandbox_chat(body: SandboxChatBody) -> dict[str, Any]:
+    """One turn of a saved chat, without a browser: the same engine and records as the web chat, with every approval
+    prompt answered by ``approve``. The conversation id is "sbx-<conversation>"; its turns appear in the traffic
+    export like any other chat."""
+    user = store.user(body.user)
+    if user is None:
+        raise HTTPException(status_code=404, detail="unknown user")
+    conv_id = f"sbx-{body.conversation}"
+    lock = _chat_locks.setdefault(conv_id, asyncio.Lock())
+    async with lock:
+        conv = store.named_conversation(user["username"], conv_id)
+        if conv is None:
+            raise HTTPException(status_code=409, detail="that conversation belongs to another user")
+        prompts: list[dict[str, Any]] = []
+
+        def confirm(req: ConfirmationRequest) -> bool:
+            prompts.append({"summary": req.summary(), "level": req.level, "approved": body.approve})
+            return body.approve
+
+        async with open_session(customer_id=user["customer_id"], confirm=confirm, settings=settings) as session:
+            session.restore(conv["engine_state"])
+            store.add_message(conv_id, "user", body.text)
+            trace = await session.send(body.text)
+            store.add_message(conv_id, "assistant", trace.reply)
+            store.save_turn(conv_id, session.export_state(), trace.to_dict())
+    return {"conversation_id": conv_id, "turn": trace.turn, "reply": trace.reply, "approvals": prompts,
+            "trace": trace.to_dict()}
 
 
 @app.post("/api/login")

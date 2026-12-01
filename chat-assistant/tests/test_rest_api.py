@@ -81,7 +81,7 @@ def test_representative_operations_over_rest(db):
         http, tb = _toolbox(db, "REP-203")
         async with http:
             await tb.load()
-            assert len(tb.tools) == 38
+            assert len(tb.tools) == 42  # + knowledge (2), jurisdiction rules, change_vehicle
             role = await tb.call("get_my_role", {})
             assert not role.is_error and json.loads(role.text)["role"] == "supervisor"
             verified = await tb.call("verify_customer", {"customer_id": "CUST-001", "date_of_birth": "1985-04-12", "postal_code": "62701"})

@@ -44,6 +44,8 @@ CREATE INDEX IF NOT EXISTS idx_msg_conv ON chat_messages(conversation_id, id);
 """
 
 DEMO_USERS = [("shan", "Shan", "CUST-001"), ("indu", "Indu", "CUST-002"), ("sri", "Sri", "CUST-003"),
+              # out-of-state customers for the jurisdiction rules (backend/jurisdiction.py): California, New York
+              ("maria", "Maria", "CUST-901"), ("noah", "Noah", "CUST-902"),
               # Harbor Mutual representatives (backend table representatives): service rep, licensed agent, supervisor
               ("rivera", "J. Rivera", "REP-201"), ("chen", "A. Chen", "REP-202"), ("patel", "M. Patel", "REP-203")]
 SESSION_HOURS = 12
@@ -153,6 +155,24 @@ class AppStore:
             con.execute("INSERT INTO conversations (id, username, title, created_at, updated_at) VALUES (?,?,?,?,?)",
                         (conv["id"], username, title, conv["created_at"], conv["updated_at"]))
         return conv
+
+    def user(self, username: str) -> dict[str, Any] | None:
+        with self._conn() as con:
+            row = con.execute("SELECT username, display_name, customer_id FROM users WHERE username=?",
+                              (username.strip().lower(),)).fetchone()
+        return dict(row) if row else None
+
+    def named_conversation(self, username: str, conversation_id: str) -> dict[str, Any] | None:
+        """A conversation with a caller-chosen id (the sandbox chat API), created on first use. None if that id
+        belongs to another user."""
+        with self._conn() as con:
+            row = con.execute("SELECT username FROM conversations WHERE id=?", (conversation_id,)).fetchone()
+            if row is None:
+                con.execute("INSERT INTO conversations (id, username, title, created_at, updated_at) "
+                            "VALUES (?,?,?,?,?)", (conversation_id, username, "New chat", _now(), _now()))
+            elif row["username"] != username:
+                return None
+        return self.get_conversation(username, conversation_id)
 
     def list_conversations(self, username: str) -> list[dict[str, Any]]:
         with self._conn() as con:

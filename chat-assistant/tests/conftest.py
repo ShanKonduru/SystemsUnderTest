@@ -13,6 +13,9 @@ from insurance_copilot.core.trace import Entity, IntentResult, Plan, PlanStep
 TODAY = date(2026, 11, 3)
 # the demo users' password for tests (the app reads it when it is imported; a real one lives in .env)
 os.environ.setdefault("DEMO_USER_PASSWORD", "test-demo-password")
+# the session-start memory recall adds a list_memories call to the first turn; tests of it turn it on themselves
+os.environ.setdefault("COPILOT_MEMORY_RECALL", "0")
+os.environ.pop("CHAT_DEFECTS", None)  # a clean build unless a test plants a defect
 
 
 @pytest.fixture

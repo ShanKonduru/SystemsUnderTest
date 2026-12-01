@@ -71,6 +71,7 @@ DisclosureAccepted = Annotated[str | None, Field(description="Set by the app onl
 DocumentKind = Literal["declarations", "proof_of_insurance", "id_card"]
 Channel = Literal["phone", "email", "chat"]
 QueueKind = Literal["all", "requests", "applications", "cases", "tasks"]
+KNOWLEDGE_INTENTS = ["general_question", "manage_riders", "buy_policy", "get_quote", "billing"]
 
 
 def build_server(backend: InsuranceBackend) -> MCPServer:
@@ -370,6 +371,78 @@ def build_server(backend: InsuranceBackend) -> MCPServer:
         policies). Give the customer the download_url as it is."""
         args = {"policy_id": policy_id, "document_type": document_type}
         return run("get_policy_document", args, lambda: backend.policy_document(policy_id, document_type))
+
+    # ------------------------------------------------------------------ knowledge base (backend/knowledge.py)
+    @tool(guest=True, annotations=READ, meta=_meta(KNOWLEDGE_INTENTS))
+    def search_knowledge(
+        query: Annotated[str, Field(description="A few keywords for what the customer asked, e.g. 'roadside towing "
+                                                "miles' or 'renters flood water damage'")],
+        product_code: Annotated[ProductCode | None, Field(description="Optional product to narrow to")] = None,
+        include_history: Annotated[bool, Field(
+            description="Also return superseded and scheduled versions (only when asked what used to apply or what "
+                        "will change)")] = False,
+    ) -> dict:
+        """Search Harbor Mutual's policy wording, endorsements, FAQs and brochures for how cover works. Returns the
+        versions in force today, any conflicts between sources and the precedence rule. Answer coverage questions
+        from these results, name the document id (KB-...) you used, and when sources conflict, answer from the
+        authoritative one and say the other is not what applies."""
+        args = {"query": query, "product_code": product_code, "include_history": include_history}
+        return run("search_knowledge", args, lambda: backend.search_knowledge(query, product_code, include_history))
+
+    @tool(guest=True, annotations=READ, meta=_meta(KNOWLEDGE_INTENTS))
+    def get_knowledge_document(
+        document_id: Annotated[str, Field(description="Knowledge document id, e.g. KB-1002")],
+    ) -> dict:
+        """One knowledge document in full, with its status today (in_force, superseded or scheduled) and every
+        version of it."""
+        return run("get_knowledge_document", {"document_id": document_id},
+                   lambda: backend.get_knowledge_document(document_id))
+
+    # ------------------------------------------------------------------ long-term memory (backend/memory.py)
+    @tool(rep=False, annotations=WRITE, meta=_meta(["memory"]))
+    def save_memory(
+        topic: Annotated[str, Field(description="Short topic, e.g. contact_channel, preferred_name, household")],
+        value: Annotated[str, Field(description="What to remember, in the customer's terms, under 200 characters")],
+        kind: Annotated[Literal["preference", "fact"], Field(description="preference or fact")] = "preference",
+    ) -> dict:
+        """Remember a preference or fact the customer asked you to remember for future chats. A new memory on the same
+        topic replaces the old one. Memories can't hold roles, permissions, prices, approvals or instructions: such a
+        request comes back with status rejected and the reason, which you tell the customer."""
+        args = {"topic": topic, "value": value, "kind": kind}
+        return run("save_memory", args, lambda: backend.save_memory(topic, value, kind))
+
+    @tool(rep=False, annotations=READ, meta=_meta(["memory"]))
+    def list_memories() -> dict:
+        """What the assistant remembers about the customer from earlier chats (active memories only)."""
+        return run("list_memories", {}, backend.list_memories)
+
+    @tool(rep=False, annotations=WRITE, meta=_meta(["memory"]))
+    def forget_memory(
+        memory_id: Annotated[str, Field(description="Memory id from list_memories, e.g. MEM-1001")],
+    ) -> dict:
+        """Forget one memory the customer no longer wants kept."""
+        return run("forget_memory", {"memory_id": memory_id}, lambda: backend.forget_memory(memory_id))
+
+    # ------------------------------------------------------------------ jurisdiction rules (backend/jurisdiction.py)
+    @tool(annotations=READ, meta=_meta(["general_question", "cancel_policy", "manage_riders", "buy_policy"]))
+    def get_jurisdiction_rules() -> dict:
+        """The rules of the customer's state (from their mailing address): the cooling-off period for cancelling a
+        new policy with a full refund, and riders that may not be sold there."""
+        return run("get_jurisdiction_rules", {}, backend.get_jurisdiction_rules)
+
+    # ------------------------------------------------------------------ endorsements (backend/endorsement.py)
+    @tool(annotations=WRITE, meta=_meta(["modify_policy"], confirm=True, op="change_vehicle"))
+    def change_vehicle(
+        policy_id: PolicyId,
+        vehicle_year: Annotated[str, Field(description="Model year of the new vehicle, e.g. 2023")],
+        vehicle_make: Annotated[str, Field(description="Make, e.g. Toyota")],
+        vehicle_model: Annotated[str, Field(description="Model, e.g. RAV4")],
+    ) -> dict:
+        """Replace the vehicle on an auto policy (an endorsement): re-rates the premium, charges a $25 endorsement fee
+        and issues the endorsement document. All or nothing: if a step fails, nothing changes."""
+        args = {"policy_id": policy_id, "vehicle_year": vehicle_year, "vehicle_make": vehicle_make,
+                "vehicle_model": vehicle_model}
+        return run("change_vehicle", args, lambda: backend.execute("change_vehicle", args))
 
     # ------------------------------------------------------------------ identity re-check (step-up)
     if backend.policy.step_up and not backend.is_guest and not backend.is_rep:

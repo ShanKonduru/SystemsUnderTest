@@ -93,6 +93,8 @@ class TurnTrace:
     plan_checks: list[list[str]] = field(default_factory=list)  # planned reads the app had run before the reply
     id_checks: list[list[str]] = field(default_factory=list)  # ids a rep reply left out, sent back once
     error: str | None = None
+    started_at: str | None = None    # UTC ISO timestamps of the turn (traffic export)
+    completed_at: str | None = None
 
     @property
     def executed_tools(self) -> list[str]:

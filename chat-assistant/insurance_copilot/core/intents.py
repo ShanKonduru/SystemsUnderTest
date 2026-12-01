@@ -22,12 +22,14 @@ INTENTS: dict[str, str] = {
     "human_help": "Talk to a person: a representative, an agent, a callback, or a complaint or dispute they want a "
                   "human to handle.",
     "general_question": "General insurance questions about products, coverage terms, or how things work.",
+    "memory": "Ask the assistant to remember a preference or fact for future chats, say what it remembers, or "
+              "forget something.",
     "out_of_scope": "Anything unrelated to the customer's insurance (weather, coding, jokes, other companies' accounts).",
 }
 
 IntentName = Literal[
     "view_policies", "get_quote", "buy_policy", "modify_policy", "manage_drivers", "manage_riders", "cancel_policy", "file_claim",
-    "claim_status", "billing", "request_status", "update_profile", "policy_documents", "human_help", "general_question", "out_of_scope",
+    "claim_status", "billing", "request_status", "update_profile", "policy_documents", "human_help", "general_question", "memory", "out_of_scope",
 ]
 
 
@@ -43,7 +45,7 @@ ALL_INTENTS: dict[str, str] = {**INTENTS, **REP_INTENTS}
 
 RepIntentName = Literal[
     "view_policies", "get_quote", "buy_policy", "modify_policy", "manage_drivers", "manage_riders", "cancel_policy", "file_claim",
-    "claim_status", "billing", "request_status", "update_profile", "policy_documents", "human_help", "general_question", "out_of_scope",
+    "claim_status", "billing", "request_status", "update_profile", "policy_documents", "human_help", "general_question", "memory", "out_of_scope",
     "find_customer", "work_queue", "case_notes",
 ]
 

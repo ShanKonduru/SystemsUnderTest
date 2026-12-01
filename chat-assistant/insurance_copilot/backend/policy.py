@@ -45,6 +45,7 @@ OPERATION_LEVELS: dict[str, str] = {
     "request_representative": "submit",  # a handoff case for the representative queue
     "issue_application": "commit",     # representative: issue a policy from an application (underwriting decision)
     "decline_application": "commit",   # representative: decline an application
+    "change_vehicle": "commit",        # endorsement: new vehicle + fee + document, all or nothing
 }
 
 # Backend method behind each operation (tool arguments map 1:1 onto its parameters).
@@ -64,6 +65,7 @@ OPERATION_METHODS: dict[str, str] = {
     "request_representative": "request_representative",
     "issue_application": "issue_application",
     "decline_application": "decline_application",
+    "change_vehicle": "change_vehicle",
 }
 
 OPERATION_LABELS: dict[str, str] = {
@@ -81,6 +83,7 @@ OPERATION_LABELS: dict[str, str] = {
     "request_representative": "Representative request",
     "issue_application": "Issue policy from application",
     "decline_application": "Decline application",
+    "change_vehicle": "Vehicle change (endorsement)",
 }
 
 # Operations where an identical request shortly after another is most likely an accidental retry.
@@ -101,6 +104,7 @@ POLICIES: dict[str, dict[str, str]] = {
         "remove_driver": "submit",
         "add_rider": "submit",
         "remove_rider": "submit",
+        "change_vehicle": "submit",
         "cancel_policy": "submit",
         "submit_profile_change:change_type=date_of_birth": "submit",
     },

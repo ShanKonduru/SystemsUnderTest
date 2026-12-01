@@ -23,6 +23,8 @@ services:
       # with no token set they refuse every request.
       COPILOT_SANDBOX: "1"
       COPILOT_SANDBOX_TOKEN: ${CHAT_SANDBOX_TOKEN:-}
+      # Planted defects for test runs (insurance_copilot/defects.py); empty = the clean build.
+      CHAT_DEFECTS: ${CHAT_DEFECTS:-}
     ports:
       - "127.0.0.1:${CHAT_PORT:-8000}:8000"   # localhost only
     volumes:

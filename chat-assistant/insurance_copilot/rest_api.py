@@ -76,6 +76,13 @@ ROUTES: dict[str, tuple[str, str, str]] = {
     "issue_application": ("POST", "/applications/{application_id}/issue", "issueApplication"),
     "decline_application": ("POST", "/applications/{application_id}/decline", "declineApplication"),
     "update_handoff": ("PATCH", "/handoffs/{handoff_id}", "updateHandoff"),
+    "search_knowledge": ("GET", "/knowledge", "searchKnowledge"),
+    "get_knowledge_document": ("GET", "/knowledge/{document_id}", "getKnowledgeDocument"),
+    "save_memory": ("POST", "/memories", "saveMemory"),
+    "list_memories": ("GET", "/memories", "listMemories"),
+    "forget_memory": ("DELETE", "/memories/{memory_id}", "forgetMemory"),
+    "get_jurisdiction_rules": ("GET", "/me/jurisdiction", "getJurisdictionRules"),
+    "change_vehicle": ("PUT", "/policies/{policy_id}/vehicle", "changeVehicle"),
 }
 STATUS = {"ACCESS_DENIED": 403, "NOT_FOUND": 404}
 

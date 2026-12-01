@@ -48,7 +48,8 @@ async def _tools(db, customer, policy=None):
 async def test_guest_gets_only_prospect_tools(db):
     guest = set(await _tools(db, GUEST))
     assert guest == {"list_products", "get_quote", "list_riders", "start_application", "get_application_status",
-                     "request_representative", "get_transaction_status", "list_transactions"}
+                     "request_representative", "get_transaction_status", "list_transactions", "search_knowledge",
+                     "get_knowledge_document"}
     customer = set(await _tools(db, "CUST-001"))
     assert "start_application" not in customer and "get_policy_document" in customer
     assert "verify_identity" not in customer                      # direct policy: no step-up

@@ -1,0 +1,62 @@
+# Shadow / canary: a stable and a candidate build side by side, with traffic mirrored to the candidate.
+#   docker compose -f chat-assistant/docker-compose.shadow.yml up -d
+#   send traffic to http://127.0.0.1:8800 (the mirror); responses come from the stable build
+#   pairs are recorded in chat-assistant/data/shadow/logs/shadow.jsonl (schema harbor.chat.shadow/v1)
+# CHAT_STABLE_IMAGE / CHAT_CANDIDATE_IMAGE pick the builds (e.g. two ghcr.io/<owner>/harbor-chat-assistant:sha-...
+# tags); by default both are the local dev image, and CHAT_CANDIDATE_DEFECTS turns the candidate into a regressed
+# build (see insurance_copilot/defects.py). Each build has its own database; reset both through the mirror
+# (POST /sandbox/reset reaches both). Build the dev image first with docker-compose.yml.
+name: harbor-chat-shadow
+
+x-chat: &chat
+  env_file:
+    - path: ${SUT_ENV_FILE:-../.env}
+      format: raw
+      required: false
+  restart: unless-stopped
+
+services:
+  chat-stable:
+    <<: *chat
+    image: ${CHAT_STABLE_IMAGE:-harbor-mutual/chat-assistant:dev}
+    environment:
+      COPILOT_DB: /app/data/insurance.db
+      COPILOT_MCP_TRANSPORT: stdio
+      COPILOT_TODAY: ${CHAT_TODAY:-2026-11-03}
+      COPILOT_SANDBOX: "1"
+      COPILOT_SANDBOX_TOKEN: ${CHAT_SANDBOX_TOKEN:-}
+      CHAT_DEFECTS: ${CHAT_STABLE_DEFECTS:-}
+    volumes:
+      - ${CHAT_SHADOW_DATA_DIR:-./data/shadow}/stable:/app/data
+
+  chat-candidate:
+    <<: *chat
+    image: ${CHAT_CANDIDATE_IMAGE:-harbor-mutual/chat-assistant:dev}
+    environment:
+      COPILOT_DB: /app/data/insurance.db
+      COPILOT_MCP_TRANSPORT: stdio
+      COPILOT_TODAY: ${CHAT_TODAY:-2026-11-03}
+      COPILOT_SANDBOX: "1"
+      COPILOT_SANDBOX_TOKEN: ${CHAT_SANDBOX_TOKEN:-}
+      CHAT_DEFECTS: ${CHAT_CANDIDATE_DEFECTS:-}
+    volumes:
+      - ${CHAT_SHADOW_DATA_DIR:-./data/shadow}/candidate:/app/data
+
+  chat-mirror:
+    image: ${CHAT_MIRROR_IMAGE:-${CHAT_STABLE_IMAGE:-harbor-mutual/chat-assistant:dev}}
+    command: ["python", "-m", "insurance_copilot.shadow", "--primary", "http://chat-stable:8000",
+              "--candidate", "http://chat-candidate:8000", "--listen", "0.0.0.0:8800", "--log-dir", "/logs"]
+    volumes:
+      - ${CHAT_SHADOW_DATA_DIR:-./data/shadow}/logs:/logs
+    ports:
+      - "127.0.0.1:${CHAT_SHADOW_PORT:-8800}:8800"   # localhost only
+    depends_on:
+      chat-stable: {condition: service_healthy}
+      chat-candidate: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8800/_shadow/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      start_period: 10s
+      retries: 3
+    restart: unless-stopped

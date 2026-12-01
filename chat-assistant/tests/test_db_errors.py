@@ -83,7 +83,7 @@ def test_unknown_representative_role_is_rejected():
 def test_reinit_resets_data_in_place(db):
     InsuranceBackend(db, "CUST-001", TODAY).make_payment("POL-1002", 10, "card_on_file")
     init_db(db, TODAY)
-    assert _q(db, "SELECT COUNT(*) FROM payments") == [(0,)]
+    assert _q(db, "SELECT COUNT(*) FROM payments WHERE customer_id='CUST-001'") == [(0,)]
 
 
 def test_older_database_gets_missing_columns(db):
