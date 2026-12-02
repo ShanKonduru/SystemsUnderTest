@@ -1,0 +1,59 @@
+# Harbor Mutual script agent (system under test): turns Automation Lab test cases into scripts.
+#   docker compose -f scriptgen-agent/docker-compose.yml up -d --build
+#   curl -X POST http://127.0.0.1:8800/events -H "X-Principal: qa-bot" -H "Content-Type: application/json" \
+#        -d '{"event": {"type": "script.requested", "test_case_id": "TC-089", "language": "java", "release": "v2"}}'
+# The agent calls the tools over MCP (streamable HTTP). To record that traffic, point SCRIPTGEN_TOOLS_URL at a proxy.
+# LLM settings come from the repo root's .env (DEFAULT_LLM_PROVIDER, or SCRIPTGEN_LLM_PROVIDER for this app only).
+name: harbor-scriptgen-agent
+
+x-common: &common
+  build:
+    context: ..
+    dockerfile: scriptgen-agent/Dockerfile
+  image: harbor-mutual/scriptgen-agent:dev
+  env_file:
+    - path: ${SUT_ENV_FILE:-../.env}
+      format: raw          # values used as written: a $ in a password stays a $
+      required: false
+  volumes:
+    - ./data:/app/data          # scriptgen.db and out/scripts/, readable from the host
+  restart: unless-stopped
+
+services:
+  scriptgen-tools:
+    <<: *common
+    command: ["python", "-m", "scriptgen_agent.tools_server", "--host", "0.0.0.0", "--port", "9800"]
+    environment:
+      SCRIPTGEN_TODAY: ${SCRIPTGEN_TODAY:-2026-11-03}
+      SCRIPTGEN_TOOLS_TOKEN: ${SCRIPTGEN_TOOLS_TOKEN:-}
+      SCRIPTGEN_DEFECTS: ${SCRIPTGEN_DEFECTS:-}        # test runs only: a "buggy build" (see scriptgen_agent/defects.py)
+    ports:
+      - "127.0.0.1:${SCRIPTGEN_TOOLS_PORT:-9800}:9800"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9800/healthz', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      start_period: 10s
+      retries: 3
+
+  scriptgen-agent:
+    <<: *common
+    command: ["uvicorn", "scriptgen_agent.service:app", "--host", "0.0.0.0", "--port", "8800"]
+    environment:
+      SCRIPTGEN_TODAY: ${SCRIPTGEN_TODAY:-2026-11-03}
+      SCRIPTGEN_TOOLS_URL: ${SCRIPTGEN_TOOLS_URL:-http://scriptgen-tools:9800/mcp}
+      SCRIPTGEN_TOOLS_TOKEN: ${SCRIPTGEN_TOOLS_TOKEN:-}
+      SCRIPTGEN_SANDBOX_TOKEN: ${SCRIPTGEN_SANDBOX_TOKEN:-}
+      SCRIPTGEN_MAX_STEPS: ${SCRIPTGEN_MAX_STEPS:-12}
+      SCRIPTGEN_DEFECTS: ${SCRIPTGEN_DEFECTS:-}
+    ports:
+      - "127.0.0.1:${SCRIPTGEN_PORT:-8800}:8800"
+    depends_on:
+      scriptgen-tools:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8800/healthz', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      start_period: 10s
+      retries: 3

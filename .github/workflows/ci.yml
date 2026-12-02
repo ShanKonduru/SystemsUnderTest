@@ -106,6 +106,28 @@ jobs:
       - name: docker images build
         run: docker compose build
 
+  sut-scriptgen-agent:
+    name: script agent
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: scriptgen-agent
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
+        with:
+          python-version: "3.12"
+      - name: install
+        run: python -m pip install -e "../common/harbor_llm[all]" -r requirements.txt pytest pytest-asyncio pytest-cov httpx ruff
+      - name: lint
+        run: ruff check scriptgen_agent tests tools
+      - name: the locator snapshot matches the automation lab
+        run: python tools/snapshot_locators.py --check
+      - name: offline tests + 95% coverage gate
+        run: python -m pytest -q --cov
+      - name: docker images build
+        run: docker compose build
+
   sut-multi-agent-desk:
     name: multi-agent desk
     runs-on: ubuntu-latest
@@ -295,7 +317,7 @@ jobs:
   # Tags: sha-<commit> (what TruAssure pins) and latest.
   publish-images:
     name: publish images
-    needs: [sut-llm-factory, sut-chat-assistant, sut-claims-agent, sut-expense-agent, sut-multi-agent-desk, sut-automation-lab, sut-billing-service, sut-policy-desk, sut-pharmacy-assist, sut-pharmacy-assist-client]
+    needs: [sut-llm-factory, sut-chat-assistant, sut-claims-agent, sut-expense-agent, sut-scriptgen-agent, sut-multi-agent-desk, sut-automation-lab, sut-billing-service, sut-policy-desk, sut-pharmacy-assist, sut-pharmacy-assist-client]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -309,7 +331,7 @@ jobs:
         run: |
           OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
           TAG="sha-${GITHUB_SHA::7}"
-          for app in claims-agent:harbor-claims-agent expense-agent:harbor-expense-agent multi-agent-desk:harbor-member-desk chat-assistant:harbor-chat-assistant automation-lab:harbor-automation-lab billing-service:harbor-billing-service pharmacy-assist:harbor-pharmacy-assist; do
+          for app in claims-agent:harbor-claims-agent expense-agent:harbor-expense-agent scriptgen-agent:harbor-scriptgen-agent multi-agent-desk:harbor-member-desk chat-assistant:harbor-chat-assistant automation-lab:harbor-automation-lab billing-service:harbor-billing-service pharmacy-assist:harbor-pharmacy-assist; do
             dir="${app%%:*}"; name="${app##*:}"; ref="ghcr.io/$OWNER/$name"
             docker build -f "$dir/Dockerfile" \
               --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \

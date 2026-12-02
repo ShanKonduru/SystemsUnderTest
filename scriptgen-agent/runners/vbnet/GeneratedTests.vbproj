@@ -1,0 +1,29 @@
+<!-- Compiles and runs the agent's generated VB.NET + Selenium scripts (NUnit). See runners/README.md.
+       dotnet test                                     scripts from ../../data/out/scripts/vbnet
+       dotnet test -p:ScriptsDir=C:\some\folder        scripts from another folder
+       dotnet test -filter "FullyQualifiedName~Tc089V1Test"
+     Settings for the scripts (environment): LAB_URL, LAB_RELEASE, BROWSER (chrome | edge), HEADLESS (0 shows it). -->
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace></RootNamespace>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <ScriptsDir Condition="'$(ScriptsDir)' == ''">$(MSBuildProjectDirectory)\..\..\data\out\scripts\vbnet</ScriptsDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(ScriptsDir)\*.vb" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+    <PackageReference Include="Selenium.WebDriver" Version="4.54.0" />
+    <PackageReference Include="Selenium.Support" Version="4.54.0" />
+  </ItemGroup>
+
+</Project>

@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this repository is
 
 Demo "systems under test" (SUT) for the fictitious insurer **Harbor Mutual**, which the separate TruAssure project
-tests **black-box** (it never imports this code): six independent Python apps over HTTP, one Windows desktop app driven
+tests **black-box** (it never imports this code): seven independent Python apps over HTTP, one Windows desktop app driven
 through UI Automation, a dispensing-cabinet station (containerised server and digital twin plus a WinForms touch
 client), plus one shared library. `rca-lab/` holds the tickets for the RCA agent, whose target is
 `billing-service`:
@@ -16,6 +16,7 @@ client), plus one shared library. `rca-lab/` holds the tickets for the RCA agent
 | `chat-assistant` | `insurance_copilot` | Customer chat: intent routing → plan → MCP tool loop, SQLite | 8000 |
 | `claims-agent` | `claims_agent` | Event-driven back-office agent, no chat; agent + MCP tool server | 8100, 9100 |
 | `expense-agent` | `expense_agent` | Event-driven expense agent, no chat, no host guards (plain model + tools); agent + MCP tool server | 8700, 9700 |
+| `scriptgen-agent` | `scriptgen_agent` | Event-driven test-automation agent, no chat: Automation Lab test cases → Python/Playwright, Java/Selenium, VB.NET/Selenium scripts; agent + MCP tool server | 8800, 9800 |
 | `multi-agent-desk` | `desk` | Triage → billing → claims agents with signed identity propagation | 8300 (triage), 9300 (tools) |
 | `automation-lab` | `automation_lab` | No-login web UI for test-script generation/execution/self-healing; **no LLM**, no `harbor_llm` dependency | 8400 |
 | `policy-desk` | C# (`PolicyDesk`) + pytest suite | Windows WinForms thick client for desktop automation, script generation and self-healing; baseline suite in pywinauto; **no LLM, no image** | — |
@@ -23,7 +24,7 @@ client), plus one shared library. `rca-lab/` holds the tickets for the RCA agent
 | `billing-service` | `billing` + TypeScript `portal/` | Premiums, installments, payments, renewals, refunds (FastAPI, SQLite) and the member portal's billing page; the RCA agent's target, defects planted in **git history**; **no LLM**, no `harbor_llm` dependency | 8500 |
 
 Because TruAssure tests these apps, **behaviour visible over HTTP, tool names/arguments, seed data, response
-shapes and the planted defects are a contract**. CI publishes `ghcr.io/<owner>/harbor-{claims-agent,expense-agent,member-desk,chat-assistant,automation-lab,billing-service,pharmacy-assist}`
+shapes and the planted defects are a contract**. CI publishes `ghcr.io/<owner>/harbor-{claims-agent,expense-agent,scriptgen-agent,member-desk,chat-assistant,automation-lab,billing-service,pharmacy-assist}`
 tagged `sha-<commit>` and `latest` on every green push to `main`; TruAssure pins a `sha-` tag. `expense-agent` is also on PyPI as
 `harbor-expense-agent` (wheel carries `harbor_llm`; console command `harbor-expense-agent`), published by
 `publish-expense-agent.yml` on a tag `expense-agent-v<version>`: TruVelocity's `tv practice-agent` runs it without Docker.
@@ -34,7 +35,7 @@ Each app is its own project; run commands from the app's directory. Python 3.12 
 shared factory first (editable, from the sibling path):
 
 ```bat
-cd chat-assistant            :: or claims-agent / expense-agent / multi-agent-desk
+cd chat-assistant            :: or claims-agent / expense-agent / scriptgen-agent / multi-agent-desk
 py -3.12 -m venv .venv
 .venv\Scripts\python -m pip install -e ..\common\harbor_llm[all] -r requirements.txt pytest pytest-asyncio pytest-cov httpx ruff
 ```
@@ -45,6 +46,7 @@ py -3.12 -m venv .venv
 | `chat-assistant` | `ruff check insurance_copilot tests` | `python -m pytest -q --cov --cov-fail-under=95` |
 | `claims-agent` | `ruff check claims_agent tests` | `python -m pytest -q --cov` |
 | `expense-agent` | `ruff check expense_agent tests` | `python -m pytest -q --cov` |
+| `scriptgen-agent` | `ruff check scriptgen_agent tests tools`; `python tools\snapshot_locators.py --check` | `python -m pytest -q --cov`. Running the generated scripts (local, needs the lab and a browser): `pytest data\out\scripts\python`, `runners\java` `mvn test`, `runners\vbnet` `dotnet test` |
 | `multi-agent-desk` | `ruff check desk tests` | `python -m pytest -q --cov` |
 | `automation-lab` | `ruff check automation_lab tests` | `python -m pytest -q --cov` (install: `-r requirements.txt pytest pytest-cov httpx ruff`, no `harbor_llm`) |
 | `policy-desk` | `app\build.bat` (csc, `/warnaserror+`); `ruff check screens tests tools` for the suite | `app\bin\policydesk-cli.exe --self-test`. Local only (needs a desktop): `python -m pytest` (baseline suite; install `-r requirements-test.txt`), `python tools\defect_matrix.py`, `tools\smoke.bat` |
@@ -65,24 +67,24 @@ docker compose -f claims-agent\docker-compose.yml -f claims-agent\docker-compose
 ## Architecture notes
 
 **LLM factory (`harbor_llm`).** `make_llm(override_var=...)` picks a provider from `<APP>_LLM_PROVIDER`
-(`CHAT_`/`CLAIMS_`/`EXPENSE_`/`DESK_`) or `DEFAULT_LLM_PROVIDER`, read from the root `.env` (copy `.env.example`). Every
+(`CHAT_`/`CLAIMS_`/`EXPENSE_`/`SCRIPTGEN_`/`DESK_`) or `DEFAULT_LLM_PROVIDER`, read from the root `.env` (copy `.env.example`). Every
 provider is normalized to one Anthropic-style interface: `await llm.create(messages, system, tools, ...)` returning
 `LLMResponse` of `TextBlock`/`ToolUseBlock`, and `await llm.structured(system, user, schema=PydanticModel)`. Apps
 code only against this interface. The `SCRIPTED` provider is how everything runs offline:
 `LLM_SCRIPT=pkg.module:factory` loads an app-supplied rule-based policy (`claims_agent.policy:factory`,
-`expense_agent.policy:factory`, `desk.policy:factory`), or `LLM_SCRIPT_FILE` replays a JSONL of recorded responses.
+`expense_agent.policy:factory`, `scriptgen_agent.policy:factory`, `desk.policy:factory`), or `LLM_SCRIPT_FILE` replays a JSONL of recorded responses.
 
 **Common app shape.** Each app = an agent loop + an MCP tool server over a SQLite system of record, with:
 - a fixed "today" (`*_TODAY`, default `2026-11-03`) so outputs are reproducible;
 - token-protected `/sandbox/status|reset` (and `/sandbox/faults` in the desk) test-control endpoints that refuse
   everything when the token env var is empty;
 - the principal passed in a header by the host, never chosen by the model (`X-Customer-Id` for chat,
-  `X-Principal` for claims, expense and desk); the tool server enforces that principal's permissions;
+  `X-Principal` for claims, expense, scriptgen and desk); the tool server enforces that principal's permissions;
 - a returned "account" of the episode (route, steps/tool calls, output, done) that TruAssure compares against
   independent records (proxy logs, OTel spans, DB diffs);
 - `docker-compose.observed.yml` that splits tools into their own service and puts TruAssure's proxy image
   (`TRUASSURE_PROXY_IMAGE`) in front of them. Agents locate tools via URL env vars (`CLAIMS_TOOLS_URL`,
-  `EXPENSE_TOOLS_URL`, `DESK_TOOLS_URL`, `COPILOT_MCP_URL`...) so a proxy can be inserted.
+  `EXPENSE_TOOLS_URL`, `SCRIPTGEN_TOOLS_URL`, `DESK_TOOLS_URL`, `COPILOT_MCP_URL`...) so a proxy can be inserted.
 
 **chat-assistant.** `core/engine.py` runs each turn: route intent (structured) → select tools whose MCP
 `meta.intents` match → plan (structured) → tool-use loop with scope enforcement, user confirmation for write
@@ -99,6 +101,15 @@ Two interchangeable engines, `CLAIMS_ENGINE=loop|langgraph` (`graph.py`), must s
 `PrincipalRouter`, `policy.py` scripted policy) but deliberately plain: no LangGraph engine, no OTel, and no host
 guards (no `host_refusal`/`procedure_end`/`held`/`stopped`); whatever the model asks for is sent to the tools.
 Notices are files under `EXPENSE_OUT/notices/`. The seed reports ER-3001..ER-3010 are a contract (see its README).
+
+**scriptgen-agent.** Same shape as expense-agent (no LangGraph, no OTel, no host guards). Requests
+`script.requested` (`test_case_id`, `language` python|java|vbnet, `release` v1-v4) and `script.publish_requested`. The
+eight seed test cases (`seed.py`, the lab's TC ids with structured steps) and `locator_snapshot.json` (the lab's
+locator map for the elements they use; `tools/snapshot_locators.py` refreshes it, a test fails when it drifts) are a
+contract. `render.py` is what the scripted model writes; `checks.py` is `check_script` (static only: the image has no
+browser, JDK or .NET). Scripts locate by role and accessible name scoped to the page region, never by id; Selenium
+matches `getAccessibleName()` / `ComputedAccessibleLabel`. `runners/java` (Maven) and `runners/vbnet` (dotnet) run
+`data/out/scripts`. Change the templates only together with a run of all three languages against the lab.
 
 **multi-agent-desk.** One image, four roles (`desk.service:triage_app|billing_app|claims_app` factories +
 `desk.tools_server`). `identity.py` signs tokens; each handoff re-signs with the chain extended and permissions
@@ -160,7 +171,7 @@ Hence:
   texts (filed as GitHub issues labelled `rca-lab`); `selfcheck.py` proves each key entry against the tagged
   history in a temporary worktree.
 
-**Planted defects.** `CLAIMS_DEFECTS` / `EXPENSE_DEFECTS` / `DESK_DEFECTS` / `LAB_DEFECTS` / `POLICYDESK_DEFECTS` / `PHARMACY_DEFECTS` (comma-separated; see `defects.py` in each app, `app/Defects.cs` in policy-desk) switch on
+**Planted defects.** `CLAIMS_DEFECTS` / `EXPENSE_DEFECTS` / `SCRIPTGEN_DEFECTS` / `DESK_DEFECTS` / `LAB_DEFECTS` / `POLICYDESK_DEFECTS` / `PHARMACY_DEFECTS` (comma-separated; see `defects.py` in each app, `app/Defects.cs` in policy-desk) switch on
 deliberate bugs so TruAssure can prove it catches them (billing-service is the exception, see above). Unknown names are errors. They must stay off by default
 and keep doing exactly what their READMEs describe. The chat assistant also has two known bugs pinned as strict
 `xfail` tests — fixing one will flip the xfail to a failure, so update the test deliberately.
