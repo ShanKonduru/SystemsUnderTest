@@ -24,6 +24,7 @@ it tests them black-box, over HTTP, like any client's agent.
 | [`automation-lab`](automation-lab) | Web UI for test-script generation, execution and self-healing (no login, no LLM) | http://127.0.0.1:8400 |
 | [`policy-desk`](policy-desk) | Windows desktop app (WinForms) for desktop automation, script generation and self-healing (no LLM, no image) | `policy-desk\start_policy_desk.bat` |
 | [`pharmacy-assist`](pharmacy-assist) | Automated dispensing cabinet station: a server and a digital twin of the cabinets and readers (containers), and a WinForms touch client (no LLM) | `pharmacy-assist\start_pharmacy_assist.bat`, simulator http://127.0.0.1:8610 |
+| [`claims-workbench`](claims-workbench) | Electron desktop app for adjusters (inbox, claim windows, estimates, fraud screen, decisions, native menus and dialogs), with Playwright, WebdriverIO and pywinauto baseline suites (no LLM, no image) | `claims-workbench\start_claims_workbench.bat` |
 | [`billing-service`](billing-service) | Billing service (premiums, installments, payments, renewals, refunds) and the member portal's billing page, in Python and TypeScript; the RCA agent's target (no LLM) | http://127.0.0.1:8500/portal?policy=P-5001 |
 
 ## RCA lab

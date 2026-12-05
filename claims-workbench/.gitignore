@@ -1,0 +1,6 @@
+# Installed packages, test output and local runs (the record lives in data\, git-ignored at the root too)
+node_modules/
+.test-output/
+.scratch/
+tests-pywinauto/.venv/
+tests-pywinauto/.pytest-tmp/

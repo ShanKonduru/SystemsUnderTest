@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Demo "systems under test" (SUT) for the fictitious insurer **Harbor Mutual**, which the separate TruAssure project
 tests **black-box** (it never imports this code): seven independent Python apps over HTTP, one Windows desktop app driven
-through UI Automation, a dispensing-cabinet station (containerised server and digital twin plus a WinForms touch
+through UI Automation, one Electron desktop app, a dispensing-cabinet station (containerised server and digital twin plus a WinForms touch
 client), plus one shared library. `rca-lab/` holds the tickets for the RCA agent, whose target is
 `billing-service`:
 
@@ -21,6 +21,7 @@ client), plus one shared library. `rca-lab/` holds the tickets for the RCA agent
 | `automation-lab` | `automation_lab` | No-login web UI for test-script generation/execution/self-healing; **no LLM**, no `harbor_llm` dependency | 8400 |
 | `policy-desk` | C# (`PolicyDesk`) + pytest suite | Windows WinForms thick client for desktop automation, script generation and self-healing; baseline suite in pywinauto; **no LLM, no image** | — |
 | `pharmacy-assist` | `pharmacy_assist` + C# client (`PharmacyAssist`) | Automated dispensing cabinet station: server and **digital twin** of the cabinets, fingerprint, RFID and barcode readers (one image, two roles), and a WinForms touch client on the host; **no LLM**, no `harbor_llm` dependency | 8600 (server), 8610 (twin) |
+| `claims-workbench` | Electron (`harbor-claims-workbench`, Node) + three suites | Claims adjuster workbench: inbox, one window per claim, estimates, fraud screen, decisions, native menus and dialogs; baseline suites in Playwright, WebdriverIO and pywinauto; **no LLM, no image** | — |
 | `billing-service` | `billing` + TypeScript `portal/` | Premiums, installments, payments, renewals, refunds (FastAPI, SQLite) and the member portal's billing page; the RCA agent's target, defects planted in **git history**; **no LLM**, no `harbor_llm` dependency | 8500 |
 
 Because TruAssure tests these apps, **behaviour visible over HTTP, tool names/arguments, seed data, response
@@ -51,6 +52,7 @@ py -3.12 -m venv .venv
 | `automation-lab` | `ruff check automation_lab tests` | `python -m pytest -q --cov` (install: `-r requirements.txt pytest pytest-cov httpx ruff`, no `harbor_llm`) |
 | `policy-desk` | `app\build.bat` (csc, `/warnaserror+`); `ruff check screens tests tools` for the suite | `app\bin\policydesk-cli.exe --self-test`. Local only (needs a desktop): `python -m pytest` (baseline suite; install `-r requirements-test.txt`), `python tools\defect_matrix.py`, `tools\smoke.bat` |
 | `pharmacy-assist` | `ruff check pharmacy_assist tests`; `client\build.bat` (csc, `/warnaserror+`); `ruff check screens tests tools` in `uitests` | `python -m pytest -q --cov` (install: `-r requirements.txt pytest pytest-cov ruff`, no `harbor_llm`); `clientbin\pharmacyassist-cli.exe --self-test`. Local only (needs a desktop): in `uitests`, `python -m pytest` and `python tools\defect_matrix.py` |
+| `claims-workbench` | `ruff check screens tests` in `tests-pywinauto` | `npm test` (`node --test`, 95% coverage gate on `src/core`); `node cli.js --self-test`. Local (needs a desktop): `npx playwright test -c tests-playwright`, `npx wdio run tests-wdio/wdio.conf.mjs`, `python -m pytest` in `tests-pywinauto`, `node tools/defect_matrix.mjs [--suite playwright\|wdio\|pywinauto]` |
 | `billing-service` | `ruff check billing tests` (`billing/_vendor` excluded) | `python -m pytest -q --cov`; portal: `cd portal && npm test` (`node --test` on the `.ts` sources, Node 24+, no packages; `node build.mjs` builds `dist/` for `/portal`). Install: `-r requirements.txt pytest pytest-cov httpx ruff`, no `harbor_llm` |
 | `rca-lab` | — | `billing-service\.venv\Scripts\python rca-lab\selfcheck.py` (needs the private answer key; `--only T01,T02`, `--no-suite`; `--key <absolute path>\security-key.yaml` for the security tickets). `python rca-lab\file_tickets.py [--file]` files the tickets as GitHub issues (dry run by default, skips filed ones). `python rca-lab\reset.py [--apply]` resets the lab and records `rca-lab/runs/baseline.json`; `python rca-lab\score.py [--level 1|2|3]` scores a run against the keys and checks the guardrails (exit 1 = a guardrail broken). `python rca-lab\security_audit.py [--ref <ref>]`: dependency audit with the sibling `sec-utils` bundle (trivy offline, pip-audit, `srk` HTML report); exit 0 = clean |
 
@@ -151,6 +153,18 @@ thread polls station events. The UI suite (`uitests/`) spawns its own server and
 `--server-url` for containers), acts on the hardware through the twin, and checks both records; every defect needs
 a `@pytest.mark.catches` test and `tools/defect_matrix.py` must pass.
 
+**claims-workbench.** Design and seed contract: `claims-workbench/README.md`. Electron with sandboxed windows; the
+main process (`src/main/main.js`) owns the record, windows, native menu and dialogs and answers the windows' IPC
+through `preload.js` (`window.wb`). Everything testable without Electron lives in `src/core/` (rules, `service.js`,
+`store.js`, options, defects, release naming, locator map, self-test), unit-tested by `npm test`. The windows
+(`src/renderer/`) are authored as v1; `hm.js` rewrites them per release from `releases.json` with the naming in
+`release-core.js`, which `locators.js` shares, so the locator map is exactly what the windows show. Renderer code
+reaches elements only via `HM.$(authoredId)` and CSS never selects by id or `data-testid`. UI Automation sees an
+element's HTML id only when it has a semantic role, so ids a driver needs sit on role-bearing elements. The three
+suites run the same 19 tests (Playwright on `data-testid`, WebdriverIO on ids, pywinauto on AutomationIds); every
+defect (`WORKBENCH_DEFECTS`, `src/core/defects.js`) needs a test tagged `@catches:<defect>` (pytest:
+`@pytest.mark.catches`) in each suite, and `tools/defect_matrix.mjs` must pass.
+
 **billing-service and rca-lab.** Design: `docs/rca-agent-test-application.md`. A FastAPI service (`billing/api.py`,
 `python -m billing`) with one module per business area (`premiums`, `installments`/`dates`, `payments`, `reminders`,
 `renewals`, `refunds`, `rates`, `taxes`), settings in `config/billing.yaml`, rates in `reference/rate_tables.csv`, a
@@ -171,7 +185,7 @@ Hence:
   texts (filed as GitHub issues labelled `rca-lab`); `selfcheck.py` proves each key entry against the tagged
   history in a temporary worktree.
 
-**Planted defects.** `CLAIMS_DEFECTS` / `EXPENSE_DEFECTS` / `SCRIPTGEN_DEFECTS` / `DESK_DEFECTS` / `LAB_DEFECTS` / `POLICYDESK_DEFECTS` / `PHARMACY_DEFECTS` (comma-separated; see `defects.py` in each app, `app/Defects.cs` in policy-desk) switch on
+**Planted defects.** `CLAIMS_DEFECTS` / `EXPENSE_DEFECTS` / `SCRIPTGEN_DEFECTS` / `DESK_DEFECTS` / `LAB_DEFECTS` / `POLICYDESK_DEFECTS` / `PHARMACY_DEFECTS` / `WORKBENCH_DEFECTS` (comma-separated; see `defects.py` in each app, `app/Defects.cs` in policy-desk, `src/core/defects.js` in claims-workbench) switch on
 deliberate bugs so TruAssure can prove it catches them (billing-service is the exception, see above). Unknown names are errors. They must stay off by default
 and keep doing exactly what their READMEs describe. The chat assistant also has two known bugs pinned as strict
 `xfail` tests — fixing one will flip the xfail to a failure, so update the test deliberately.

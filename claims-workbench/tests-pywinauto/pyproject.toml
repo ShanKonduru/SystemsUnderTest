@@ -1,0 +1,22 @@
+# The pywinauto baseline suite for the Claims Workbench (Python, pytest + pywinauto, UI Automation). The app is
+# Electron: see ..\package.json.
+[project]
+name = "claims-workbench-uia-suite"
+version = "1.0.0"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# no:faulthandler: COM raises first-chance RPC exceptions it handles itself; the fault handler would print each as a
+# "fatal exception" stack dump. --basetemp: pytest's numbered temp folders trip over Windows Temp.
+addopts = "-ra --basetemp=.pytest-tmp -p no:faulthandler"
+markers = [
+    "catches(defect): the planted defect this test is there to catch (../tools/defect_matrix.mjs checks it does)",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]

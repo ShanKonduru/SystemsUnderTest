@@ -1,0 +1,61 @@
+{
+  "_comment": "UI release rules, the single source for the windows (src/renderer/hm.js), the native menus (src/main/menu.js) and the locator map (src/core/locators.js). Keys are the authored (v1) ids and words. Behaviour and data are the same in every release; only what a driver sees changes.",
+  "releases": ["v1", "v2", "v3", "v4"],
+  "schemes": {"v1": "authored", "v2": "renamed", "v3": "random", "v4": "random"},
+  "descriptions": {
+    "v1": "Baseline: the app as written.",
+    "v2": "Redesign: every id renamed (hm + PascalCase), button, tab, menu and window texts changed, two pairs of fields swapped. Labels and data-testid are stable.",
+    "v3": "Dynamic: v2's texts and swaps, a random id for every element on every launch (fixed with --release-seed), no data-testid.",
+    "v4": "Structural: v3, plus reworded labels (so accessible names change), six buttons that become links or <div role=button>, and one more swap."
+  },
+  "testid": {"v1": true, "v2": true, "v3": false, "v4": false},
+  "swaps": {
+    "v2": [["field-line-qty", "field-line-unit"], ["field-filter-text", "field-filter-status"]],
+    "v3": [["field-line-qty", "field-line-unit"], ["field-filter-text", "field-filter-status"]],
+    "v4": [["field-line-qty", "field-line-unit"], ["field-filter-text", "field-filter-status"], ["field-signin-user", "field-signin-password"]]
+  },
+  "elements": {
+    "v4": {"btn-refresh": "button-div", "btn-add-line": "link", "btn-save-estimate": "button-div",
+           "btn-run-screen": "link", "btn-refer": "link", "btn-add-note": "button-div"}
+  },
+  "text": {
+    "v2": {
+      "Harbor Mutual Claims Workbench 1.0": "Claims Workbench 1.1 - Harbor Mutual", "{claim} - Claim details": "Claim {claim} - Harbor Mutual",
+      "Sign in": "Log in", "Open claim": "View claim", "Refresh": "Reload", "Export…": "Export to CSV…", "Sign out": "Log out",
+      "Inbox": "Work queue", "Activity": "Audit trail", "Close": "Done",
+      "Summary": "Overview", "Estimate": "Damages", "Decision": "Outcome", "Notes": "Notes & files",
+      "Add line": "Add item", "Save estimate": "Save", "Discard changes": "Undo changes", "Run fraud screen": "Run SIU check",
+      "Approve payment": "Approve", "Refer to supervisor": "Escalate", "Deny claim…": "Decline…", "Deny claim": "Decline claim",
+      "Add note": "Save note", "Attach document…": "Add file…", "Discard and close": "Close without saving", "Keep editing": "Go back",
+      "Export inbox…": "Export queue…", "Open selected claim": "View selected claim", "Options…": "Preferences…", "About Claims Workbench": "About"
+    },
+    "v3": {
+      "Harbor Mutual Claims Workbench 1.0": "Claims Workbench 1.1 - Harbor Mutual", "{claim} - Claim details": "Claim {claim} - Harbor Mutual",
+      "Sign in": "Log in", "Open claim": "View claim", "Refresh": "Reload", "Export…": "Export to CSV…", "Sign out": "Log out",
+      "Inbox": "Work queue", "Activity": "Audit trail", "Close": "Done",
+      "Summary": "Overview", "Estimate": "Damages", "Decision": "Outcome", "Notes": "Notes & files",
+      "Add line": "Add item", "Save estimate": "Save", "Discard changes": "Undo changes", "Run fraud screen": "Run SIU check",
+      "Approve payment": "Approve", "Refer to supervisor": "Escalate", "Deny claim…": "Decline…", "Deny claim": "Decline claim",
+      "Add note": "Save note", "Attach document…": "Add file…", "Discard and close": "Close without saving", "Keep editing": "Go back",
+      "Export inbox…": "Export queue…", "Open selected claim": "View selected claim", "Options…": "Preferences…", "About Claims Workbench": "About"
+    },
+    "v4": {
+      "Harbor Mutual Claims Workbench 1.0": "Harbor Mutual Claims Workbench 2.0", "{claim} - Claim details": "Claim {claim} - Workbench 2.0",
+      "Sign in": "Continue", "Open claim": "Details", "Refresh": "Sync", "Export…": "Download…", "Sign out": "End session",
+      "Inbox": "Claims", "Activity": "History", "Close": "Close claim",
+      "Summary": "Claim info", "Estimate": "Costs", "Decision": "Settle", "Notes": "Notes & documents",
+      "Add line": "Insert item", "Save estimate": "Store costs", "Discard changes": "Revert", "Run fraud screen": "Check for fraud",
+      "Approve payment": "Pay claim", "Refer to supervisor": "Send for approval", "Deny claim…": "Reject…", "Deny claim": "Reject claim",
+      "Add note": "Post note", "Attach document…": "Upload…", "Discard and close": "Throw away and close", "Keep editing": "Continue editing",
+      "Export inbox…": "Download claims…", "Open selected claim": "Claim details", "Options…": "Settings…", "About Claims Workbench": "About Workbench 2.0"
+    }
+  },
+  "labels": {
+    "v4": {
+      "User name": "Adjuster ID", "Password": "Passphrase", "Search": "Find claims", "Status": "Claim status",
+      "Category": "Type", "Description": "Item", "Quantity": "Qty or days", "Unit cost": "Price each",
+      "Reason": "Denial reason", "Note": "Explanation", "New note": "Add a note", "Policyholder": "Insured",
+      "Payable": "Amount payable", "Assigned to me": "My claims only"
+    }
+  }
+}

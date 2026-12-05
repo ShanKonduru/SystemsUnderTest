@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'">
+  <title>Claim details</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="app claim">
+  <header class="claim-header">
+    <h1 id="claim-heading" data-testid="claim-heading"></h1>
+    <span id="claim-status" data-testid="claim-status" class="badge" role="status"></span>
+    <span class="spacer"></span>
+    <button id="btn-close-claim" data-testid="btn-close-claim" type="button" data-t>Close</button>
+  </header>
+
+  <div id="claim-tabs" class="tabs" role="tablist" aria-label="Claim">
+    <button id="tab-summary" data-testid="tab-summary" type="button" role="tab" aria-selected="true" aria-controls="panel-summary" data-t>Summary</button>
+    <button id="tab-estimate" data-testid="tab-estimate" type="button" role="tab" aria-selected="false" aria-controls="panel-estimate" data-t>Estimate</button>
+    <button id="tab-decision" data-testid="tab-decision" type="button" role="tab" aria-selected="false" aria-controls="panel-decision" data-t>Decision</button>
+    <button id="tab-notes" data-testid="tab-notes" type="button" role="tab" aria-selected="false" aria-controls="panel-notes" data-t>Notes</button>
+  </div>
+
+  <div id="panel-summary" class="panel form-grid" role="tabpanel" aria-labelledby="tab-summary">
+    <div class="field"><label for="sum-policy">Policy</label><input id="sum-policy" data-testid="sum-policy" readonly></div>
+    <div class="field"><label for="sum-policyholder">Policyholder</label><input id="sum-policyholder" data-testid="sum-policyholder" readonly></div>
+    <div class="field"><label for="sum-product">Product</label><input id="sum-product" data-testid="sum-product" readonly></div>
+    <div class="field"><label for="sum-policy-start">Policy start</label><input id="sum-policy-start" data-testid="sum-policy-start" readonly></div>
+    <div class="field"><label for="sum-loss-date">Loss date</label><input id="sum-loss-date" data-testid="sum-loss-date" readonly></div>
+    <div class="field"><label for="sum-reported">Reported</label><input id="sum-reported" data-testid="sum-reported" readonly></div>
+    <div class="field"><label for="sum-loss-type">Loss type</label><input id="sum-loss-type" data-testid="sum-loss-type" readonly></div>
+    <div class="field"><label for="sum-assigned">Assigned to</label><input id="sum-assigned" data-testid="sum-assigned" readonly></div>
+    <div class="field"><label for="sum-deductible">Deductible</label><input id="sum-deductible" data-testid="sum-deductible" readonly></div>
+    <div class="field"><label for="sum-limit">Coverage limit</label><input id="sum-limit" data-testid="sum-limit" readonly></div>
+    <div class="field"><label for="sum-depreciation">Parts depreciation</label><input id="sum-depreciation" data-testid="sum-depreciation" readonly></div>
+    <div class="field"><label for="sum-payment-ref">Payment reference</label><input id="sum-payment-ref" data-testid="sum-payment-ref" readonly></div>
+    <div class="field wide"><label for="sum-description">What happened</label><textarea id="sum-description" data-testid="sum-description" rows="3" readonly></textarea></div>
+  </div>
+
+  <div id="panel-estimate" class="panel" role="tabpanel" aria-labelledby="tab-estimate" hidden>
+    <fieldset id="line-form" class="line-form">
+      <legend data-t>New line</legend>
+      <div id="field-line-category" class="field">
+        <label for="line-category">Category</label>
+        <select id="line-category" data-testid="line-category">
+          <option>Parts</option><option>Labour</option><option>Rental</option><option>Other</option>
+        </select>
+      </div>
+      <div id="field-line-description" class="field grow">
+        <label for="line-description">Description</label>
+        <input id="line-description" data-testid="line-description" type="text" maxlength="80" autocomplete="off">
+      </div>
+      <div id="field-line-qty" class="field narrow">
+        <label for="line-qty">Quantity</label>
+        <input id="line-qty" data-testid="line-qty" type="text" inputmode="numeric" autocomplete="off">
+      </div>
+      <div id="field-line-unit" class="field narrow">
+        <label for="line-unit">Unit cost</label>
+        <input id="line-unit" data-testid="line-unit" type="text" inputmode="decimal" autocomplete="off">
+      </div>
+      <div class="field action">
+        <button id="btn-add-line" data-testid="btn-add-line" type="button" data-t>Add line</button>
+      </div>
+    </fieldset>
+    <p id="line-error" data-testid="line-error" class="error" role="alert"></p>
+    <div class="table-wrap short">
+      <table id="estimate-table" data-testid="estimate-table" class="grid" aria-label="Estimate lines">
+        <thead>
+          <tr><th scope="col" data-t>Category</th><th scope="col" data-t>Description</th><th scope="col" class="num" data-t>Quantity</th><th scope="col" class="num" data-t>Unit cost</th><th scope="col" class="num" data-t>Amount</th><th scope="col"><span class="sr-only" data-t>Remove</span></th></tr>
+        </thead>
+        <tbody id="estimate-rows"></tbody>
+      </table>
+    </div>
+    <div class="totals">
+      <div class="field"><label for="est-gross">Gross</label><output id="est-gross" data-testid="est-gross"></output></div>
+      <div class="field"><label for="est-depreciation">Depreciation</label><output id="est-depreciation" data-testid="est-depreciation"></output></div>
+      <div class="field"><label for="est-net">Net</label><output id="est-net" data-testid="est-net"></output></div>
+      <div class="field"><label for="est-deductible">Deductible</label><output id="est-deductible" data-testid="est-deductible"></output></div>
+      <div class="field strong"><label for="est-payable">Payable</label><output id="est-payable" data-testid="est-payable"></output></div>
+    </div>
+    <div class="actions left">
+      <button id="btn-save-estimate" data-testid="btn-save-estimate" type="button" class="primary" data-t>Save estimate</button>
+      <button id="btn-discard" data-testid="btn-discard" type="button" data-t>Discard changes</button>
+      <span id="estimate-message" data-testid="estimate-message" role="status" class="muted"></span>
+    </div>
+  </div>
+
+  <div id="panel-decision" class="panel" role="tabpanel" aria-labelledby="tab-decision" hidden>
+    <section class="card flat">
+      <h2 data-t>Fraud screen</h2>
+      <div class="actions left">
+        <button id="btn-run-screen" data-testid="btn-run-screen" type="button" data-t>Run fraud screen</button>
+        <progress id="screen-progress" data-testid="screen-progress" aria-label="Fraud screen progress" hidden></progress>
+        <span id="screen-result" data-testid="screen-result" role="status"></span>
+      </div>
+      <ul id="screen-reasons" data-testid="screen-reasons" class="reasons" aria-label="Screen findings"></ul>
+    </section>
+    <section class="card flat">
+      <h2 data-t>Decision</h2>
+      <p class="muted"><span data-t>Payable</span> <strong id="decision-payable" data-testid="decision-payable" role="status"></strong>
+        · <span id="decision-authority" data-testid="decision-authority" role="status"></span></p>
+      <div class="actions left">
+        <button id="btn-approve" data-testid="btn-approve" type="button" class="primary" data-t>Approve payment</button>
+        <button id="btn-refer" data-testid="btn-refer" type="button" data-t>Refer to supervisor</button>
+        <button id="btn-deny" data-testid="btn-deny" type="button" class="danger" data-t>Deny claim…</button>
+      </div>
+      <p id="decision-message" data-testid="decision-message" role="status"></p>
+    </section>
+  </div>
+
+  <div id="panel-notes" class="panel" role="tabpanel" aria-labelledby="tab-notes" hidden>
+    <div class="two-col">
+      <section>
+        <h2 data-t>Notes</h2>
+        <div id="field-note-text" class="field">
+          <label id="note-label" for="note-text">New note</label>
+          <textarea id="note-text" data-testid="note-text" rows="3" maxlength="600"></textarea>
+        </div>
+        <div class="actions left">
+          <button id="btn-add-note" data-testid="btn-add-note" type="button" data-t>Add note</button>
+          <span id="note-error" data-testid="note-error" class="error" role="alert"></span>
+        </div>
+        <ul id="notes-list" data-testid="notes-list" class="notes" aria-label="Notes"></ul>
+      </section>
+      <section>
+        <h2 data-t>Documents</h2>
+        <div class="actions left">
+          <button id="btn-attach" data-testid="btn-attach" type="button" data-t>Attach document…</button>
+        </div>
+        <table id="docs-table" data-testid="docs-table" class="grid" aria-label="Documents">
+          <thead><tr><th scope="col" data-t>File</th><th scope="col" class="num" data-t>Size</th><th scope="col" data-t>Added by</th></tr></thead>
+          <tbody id="docs-rows"></tbody>
+        </table>
+      </section>
+    </div>
+  </div>
+
+  <div id="deny-dialog" class="modal" role="dialog" aria-modal="true" aria-labelledby="deny-heading" hidden>
+    <form id="deny-form" class="card" novalidate>
+      <h2 id="deny-heading" data-t>Deny claim</h2>
+      <div id="field-deny-reason" class="field">
+        <label for="deny-reason">Reason</label>
+        <select id="deny-reason" data-testid="deny-reason">
+          <option value="">Choose…</option><option>Not covered</option><option>Policy lapsed</option>
+          <option>Fraud suspected</option><option>Duplicate claim</option><option>Other</option>
+        </select>
+      </div>
+      <div id="field-deny-note" class="field">
+        <label for="deny-note">Note</label>
+        <textarea id="deny-note" data-testid="deny-note" rows="3" maxlength="600"></textarea>
+      </div>
+      <p id="deny-error" data-testid="deny-error" class="error" role="alert"></p>
+      <div class="actions">
+        <button id="btn-confirm-deny" data-testid="btn-confirm-deny" type="submit" class="danger" data-t>Deny claim</button>
+        <button id="btn-cancel-deny" data-testid="btn-cancel-deny" type="button" data-t>Cancel</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="discard-dialog" class="modal" role="dialog" aria-modal="true" aria-labelledby="discard-heading" hidden>
+    <div class="card">
+      <h2 id="discard-heading" data-t>Unsaved estimate</h2>
+      <p data-t>Discard the unsaved estimate and close the claim?</p>
+      <div class="actions">
+        <button id="btn-confirm-discard" data-testid="btn-confirm-discard" type="button" class="danger" data-t>Discard and close</button>
+        <button id="btn-keep-editing" data-testid="btn-keep-editing" type="button" data-t>Keep editing</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="../core/release-core.js"></script>
+  <script src="hm.js"></script>
+  <script src="claim.js"></script>
+</body>
+</html>

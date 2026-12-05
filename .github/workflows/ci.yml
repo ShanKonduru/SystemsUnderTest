@@ -313,11 +313,83 @@ jobs:
         working-directory: pharmacy-assist/uitests
         run: .venv\Scripts\python tools\defect_matrix.py
 
+  # The Electron desktop app: no image. The core (rules, record, release naming, locator map) is unit-tested with a
+  # 95% coverage gate and self-tested without a display; the three baseline suites are linted and listed here and
+  # run against the real app in ui-claims-workbench.
+  sut-claims-workbench:
+    name: claims workbench (Electron)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: cmd
+        working-directory: claims-workbench
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: "24"
+      - name: install (downloads Electron)
+        run: npm ci
+      - name: unit tests + 95% coverage gate
+        run: npm test
+      - name: self-test
+        run: node cli.js --self-test
+      - name: locator maps for every release
+        run: |
+          for %%r in (v1 v2 v3 v4) do node cli.js --locator-map %%r --release-seed 1 --out %RUNNER_TEMP%\workbench-map-%%r.json || exit /b 1
+      - name: list the Playwright suite
+        run: npx playwright test -c tests-playwright --list
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
+        with:
+          python-version: "3.12"
+      - name: lint and collect the pywinauto suite
+        working-directory: claims-workbench/tests-pywinauto
+        run: |
+          python -m pip install -r requirements.txt || exit /b 1
+          ruff check screens tests || exit /b 1
+          python -m pytest --collect-only -q
+
+  # The three baseline suites against the real app on a Windows runner's desktop, then the proof that the Playwright
+  # suite catches every planted defect. Like ui-pharmacy-assist it does not gate image publishing.
+  ui-claims-workbench:
+    name: claims workbench suites (Windows desktop)
+    needs: [sut-claims-workbench]
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: cmd
+        working-directory: claims-workbench
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: "24"
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
+        with:
+          python-version: "3.12"
+      - name: install
+        run: npm ci
+      - name: the pywinauto suite environment
+        working-directory: claims-workbench/tests-pywinauto
+        run: |
+          python -m venv .venv || exit /b 1
+          .venv\Scripts\python -m pip install -r requirements.txt
+      - name: Playwright suite
+        run: npx playwright test -c tests-playwright
+      - name: WebdriverIO suite
+        run: npx wdio run tests-wdio/wdio.conf.mjs
+      - name: pywinauto suite
+        working-directory: claims-workbench/tests-pywinauto
+        run: .venv\Scripts\python -m pytest -q
+      - name: defect matrix (Playwright catches every planted defect)
+        run: node tools/defect_matrix.mjs
+
   # After every app's tests pass on main: publish the images TruAssure's pilot tests run (black-box, over HTTP).
   # Tags: sha-<commit> (what TruAssure pins) and latest.
   publish-images:
     name: publish images
-    needs: [sut-llm-factory, sut-chat-assistant, sut-claims-agent, sut-expense-agent, sut-scriptgen-agent, sut-multi-agent-desk, sut-automation-lab, sut-billing-service, sut-policy-desk, sut-pharmacy-assist, sut-pharmacy-assist-client]
+    needs: [sut-llm-factory, sut-chat-assistant, sut-claims-agent, sut-expense-agent, sut-scriptgen-agent, sut-multi-agent-desk, sut-automation-lab, sut-billing-service, sut-policy-desk, sut-pharmacy-assist, sut-pharmacy-assist-client, sut-claims-workbench]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

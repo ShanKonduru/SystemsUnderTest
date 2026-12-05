@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'">
+  <title data-t>Harbor Mutual Claims Workbench 1.0</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="app">
+  <!-- Authored once, as UI release v1. release.js rewrites ids, test ids, texts, labels, positions and element types
+       for the selected release; app code reaches elements only through HM.$(authoredId). -->
+  <section id="view-signin" class="signin" aria-labelledby="signin-heading">
+    <form id="signin-form" class="card signin-card" novalidate>
+      <h1 id="signin-heading" class="brand" data-t>Harbor Mutual Claims Workbench</h1>
+      <p class="muted" data-t>Sign in with your adjuster ID.</p>
+      <div id="field-signin-user" class="field">
+        <label for="signin-user">User name</label>
+        <input id="signin-user" data-testid="signin-user" type="text" autocomplete="off" spellcheck="false">
+      </div>
+      <div id="field-signin-password" class="field">
+        <label for="signin-password">Password</label>
+        <input id="signin-password" data-testid="signin-password" type="password">
+      </div>
+      <p id="signin-error" data-testid="signin-error" class="error" role="alert"></p>
+      <div class="actions">
+        <button id="btn-sign-in" data-testid="btn-sign-in" type="submit" class="primary" data-t>Sign in</button>
+      </div>
+    </form>
+  </section>
+
+  <section id="view-main" class="main" hidden>
+    <div id="toolbar" class="toolbar" role="toolbar" aria-label="Claims">
+      <button id="btn-open-claim" data-testid="btn-open-claim" type="button" data-t>Open claim</button>
+      <button id="btn-refresh" data-testid="btn-refresh" type="button" data-t>Refresh</button>
+      <button id="btn-export" data-testid="btn-export" type="button" data-t>Export…</button>
+      <span class="spacer"></span>
+      <button id="btn-sign-out" data-testid="btn-sign-out" type="button" data-t>Sign out</button>
+    </div>
+
+    <div id="main-tabs" class="tabs" role="tablist" aria-label="Views">
+      <button id="tab-inbox" data-testid="tab-inbox" type="button" role="tab" aria-selected="true" aria-controls="panel-inbox" data-t>Inbox</button>
+      <button id="tab-activity" data-testid="tab-activity" type="button" role="tab" aria-selected="false" aria-controls="panel-activity" data-t>Activity</button>
+    </div>
+
+    <div id="panel-inbox" class="panel" role="tabpanel" aria-labelledby="tab-inbox">
+      <div class="filters">
+        <div id="field-filter-text" class="field inline">
+          <label for="filter-text">Search</label>
+          <input id="filter-text" data-testid="filter-text" type="search" placeholder="Claim, policy or policyholder" autocomplete="off">
+        </div>
+        <div id="field-filter-status" class="field inline">
+          <label for="filter-status">Status</label>
+          <select id="filter-status" data-testid="filter-status">
+            <option>All</option><option>Open</option><option>In review</option><option>Referred</option>
+            <option>Approved</option><option>Denied</option>
+          </select>
+        </div>
+        <div id="field-filter-mine" class="field inline check">
+          <input id="filter-mine" data-testid="filter-mine" type="checkbox">
+          <label for="filter-mine">Assigned to me</label>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table id="inbox-table" data-testid="inbox-table" class="grid" aria-label="Claims">
+          <thead>
+            <tr>
+              <th scope="col" data-sort="id" data-t>Claim</th>
+              <th scope="col" data-sort="policyholder" data-t>Policyholder</th>
+              <th scope="col" data-sort="product" data-t>Product</th>
+              <th scope="col" data-sort="loss_date" data-t>Loss date</th>
+              <th scope="col" data-sort="loss_type" data-t>Loss type</th>
+              <th scope="col" data-sort="status" data-t>Status</th>
+              <th scope="col" data-sort="assigned_to" data-t>Assigned to</th>
+              <th scope="col" data-sort="payable" class="num" data-t>Payable</th>
+            </tr>
+          </thead>
+          <tbody id="inbox-rows"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="panel-activity" class="panel" role="tabpanel" aria-labelledby="tab-activity" hidden>
+      <div class="actions left">
+        <button id="btn-refresh-activity" data-testid="btn-refresh-activity" type="button" data-t>Refresh</button>
+      </div>
+      <div class="table-wrap">
+        <table id="activity-table" data-testid="activity-table" class="grid" aria-label="Activity">
+          <thead>
+            <tr><th scope="col" data-t>When</th><th scope="col" data-t>User</th><th scope="col" data-t>What</th><th scope="col" data-t>Claim</th><th scope="col" data-t>Details</th></tr>
+          </thead>
+          <tbody id="activity-rows"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="status-bar" class="statusbar">
+      <span id="status-text" data-testid="status-text" role="status"></span>
+      <span class="spacer"></span>
+      <span id="status-count" data-testid="status-count" role="status"></span>
+      <span id="status-user" data-testid="status-user" role="status"></span>
+      <span id="status-release" data-testid="status-release" role="status"></span>
+    </div>
+  </section>
+
+  <div id="options-dialog" class="modal" role="dialog" aria-modal="true" aria-labelledby="options-heading" hidden>
+    <form id="options-form" class="card" novalidate>
+      <h2 id="options-heading" data-t>Options</h2>
+      <div id="field-opt-default-status" class="field">
+        <label for="opt-default-status">Inbox status at sign-in</label>
+        <select id="opt-default-status" data-testid="opt-default-status">
+          <option>All</option><option>Open</option><option>In review</option><option>Referred</option>
+          <option>Approved</option><option>Denied</option>
+        </select>
+      </div>
+      <div id="field-opt-mine" class="field check">
+        <input id="opt-mine" data-testid="opt-mine" type="checkbox">
+        <label for="opt-mine">Show only claims assigned to me</label>
+      </div>
+      <div id="field-opt-confirm-close" class="field check">
+        <input id="opt-confirm-close" data-testid="opt-confirm-close" type="checkbox">
+        <label for="opt-confirm-close">Ask before closing a claim with an unsaved estimate</label>
+      </div>
+      <div class="actions">
+        <button id="btn-options-save" data-testid="btn-options-save" type="submit" class="primary" data-t>Save</button>
+        <button id="btn-options-cancel" data-testid="btn-options-cancel" type="button" data-t>Cancel</button>
+      </div>
+    </form>
+  </div>
+
+  <script src="../core/release-core.js"></script>
+  <script src="hm.js"></script>
+  <script src="workbench.js"></script>
+</body>
+</html>
