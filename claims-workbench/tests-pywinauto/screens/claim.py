@@ -6,7 +6,7 @@ from pathlib import Path
 
 from pywinauto.application import WindowSpecification
 
-from .base import DEFAULT_TIMEOUT, SCREEN_TIMEOUT, Screen, until
+from .base import SCREEN_TIMEOUT, Screen, answer_file_dialog, until
 
 
 class ClaimWindow(Screen):
@@ -56,10 +56,4 @@ class ClaimWindow(Screen):
         """Attach document… opens the native Open dialog: type the full path in File name and press Enter."""
         self.tab("tab-notes")
         self.press("btn-attach")
-        dialog = self.root.child_window(title="Attach a document", control_type="Window")
-        dialog.wait("visible", timeout=DEFAULT_TIMEOUT)
-        name = until(lambda: next(e for e in dialog.descendants(control_type="Edit")
-                                  if e.element_info.name.startswith("File name")), "the File name box")
-        name.set_edit_text(str(path))
-        name.type_keys("{ENTER}")
-        until(lambda: not dialog.exists(timeout=0), "the Open dialog to close")
+        answer_file_dialog(self.root.child_window(title="Attach a document", control_type="Window"), str(path))

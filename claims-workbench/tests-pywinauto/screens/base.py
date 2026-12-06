@@ -112,3 +112,21 @@ class Screen:
         box = self.find(auto_id)
         if bool(box.get_toggle_state()) != on:
             box.toggle()
+
+
+def answer_file_dialog(dialog: WindowSpecification, path: str) -> None:
+    """Answers a native Save or Open dialog: types the full path in File name, checks it is there, presses Enter.
+
+    Typed, not set through the ValuePattern: the common file dialog can ignore a value set that way and keep its
+    default name.
+    """
+    dialog.wait("visible", timeout=DEFAULT_TIMEOUT)
+    name = until(lambda: next(e for e in dialog.descendants(control_type="Edit")
+                              if e.element_info.name.startswith("File name")), "the File name box")
+    name.set_focus()
+    name.type_keys("^a{BACKSPACE}", pause=0.02)
+    typed = "".join("{" + c + "}" if c in "+^%~(){}" else c for c in path)     # pywinauto's special keys, escaped
+    name.type_keys(typed, with_spaces=True, pause=0.01)
+    until(lambda: name.legacy_properties().get("Value") == path, "the path typed in File name")
+    name.type_keys("{ENTER}")
+    until(lambda: not dialog.exists(timeout=0), "the file dialog to close")

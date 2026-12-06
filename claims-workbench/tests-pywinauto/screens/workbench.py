@@ -10,7 +10,7 @@ from typing import Any
 from pywinauto import Desktop
 from pywinauto.application import Application
 
-from .base import DEFAULT_TIMEOUT, Screen, until
+from .base import DEFAULT_TIMEOUT, Screen, answer_file_dialog, until
 from .claim import ClaimWindow
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -127,11 +127,5 @@ class Workbench(Screen):
         found.invoke()
 
     def save_as(self, title: str, path: Path) -> None:
-        """Answers the native Save dialog: types the full path in File name and presses Enter."""
-        dialog = self.root.child_window(title=title, control_type="Window")
-        dialog.wait("visible", timeout=DEFAULT_TIMEOUT)
-        name = until(lambda: next(e for e in dialog.descendants(control_type="Edit")
-                                  if e.element_info.name.startswith("File name")), "the File name box")
-        name.set_edit_text(str(path))
-        name.type_keys("{ENTER}")
-        until(lambda: not dialog.exists(timeout=0), "the Save dialog to close")
+        """Answers the native Save dialog."""
+        answer_file_dialog(self.root.child_window(title=title, control_type="Window"), str(path))
