@@ -174,3 +174,9 @@ rules live only in [`app/releases.json`](app/releases.json). Behaviour and data 
 - **Status bar:** a StatusBar whose parts are children.
 - **SysLink (v4):** a Pane that carries the AutomationId, holding an unnamed-ID Hyperlink child to invoke.
 - **Menu:** a classic Win32 menu bar (`MenuBar` "Application"); items' Names leave out the accelerator text.
+
+## Generating tests
+
+[`docs/`](docs) holds the inputs a test-script generator, or a test engineer, starts from: a knowledge base,
+requirements with acceptance criteria, and test cases with release-proof locators and record checks. Start with
+[`docs/certificate-desk-automation-instructions.md`](docs/certificate-desk-automation-instructions.md).

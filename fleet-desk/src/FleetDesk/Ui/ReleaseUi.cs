@@ -166,11 +166,15 @@ public sealed class ReleaseUi
                         _ => null,
                     };
             }
+            string? type = peer?.GetAutomationControlType().ToString();
+            // A TabItem's own peer (the one its TabControl hands to UI Automation is another) reports Custom and the
+            // header with its access key marker; on screen it is a TabItem named by the header text.
+            if (el is TabItem { Header: string tab }) { type = "TabItem"; name = StripAccess(tab); }
             string? swapped = Current.SwappedWith(key);
             controls[key] = new Dictionary<string, object?>
             {
                 ["automation_id"] = Current.Id(key),
-                ["control_type"] = peer?.GetAutomationControlType().ToString(),
+                ["control_type"] = type,
                 ["class_name"] = links.ContainsKey(key) ? "Hyperlink" : el.GetType().Name,
                 ["name"] = string.IsNullOrEmpty(name) ? null : name,
                 ["swapped_with"] = swapped,

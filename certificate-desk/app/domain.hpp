@@ -74,6 +74,7 @@ struct Certificate {
 
 bool iso_date(const std::string& s);
 std::string money(double x);                                   // 1,234.50
+size_t chars(const std::string& s);                            // UTF-8 characters
 bool additional_insured_allowed(const Policy& p);              // GL and Commercial Auto only
 bool can_issue(const Policy& p);                               // Active (unless expired_policy_allowed)
 double fee(const CertificateRequest& r);

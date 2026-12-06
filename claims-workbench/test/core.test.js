@@ -209,6 +209,7 @@ test("service: estimate, screen and decision refusals", () => {
   assert.throws(() => s.deny("CLM-2002", "Not covered", "x".repeat(501)), /longer than 500/);
   s.saveEstimate("CLM-2005", [L("Parts", "Shingles", 1, "100")]);
   assert.equal(s.store.claim("CLM-2005").status, "In review");
+  assert.equal(s.activity()[0].detail, "1 line, payable 0.00");
   s.saveEstimate("CLM-2003", [L("Parts", "Stereo", 1, "800")]);
   const flagged = s.screen("CLM-2003");
   assert.equal(flagged.decision.message, "Flagged by the fraud screen: refer or deny.");
@@ -229,5 +230,5 @@ test("service: notes, documents and export", () => {
   const { csv, count } = s.exportCsv({ status: "Approved" }, "x.csv");
   assert.equal(count, 1);
   assert.match(csv, /CLM-2006,.*,340\.00\r\n$/);
-  assert.equal(s.activity()[0].detail, "1 claims to x.csv");
+  assert.equal(s.activity()[0].detail, "1 claim to x.csv");
 });

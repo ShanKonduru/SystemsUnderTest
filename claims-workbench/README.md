@@ -247,3 +247,15 @@ Behaviour and data are identical in every release; only what a driver sees chang
 Renderer code reaches elements only through `HM.$(authoredId)` and creates them with `HM.h()`; CSS never selects by
 id or `data-testid`, otherwise v2–v4 break. Release rules live only in `releases.json`, and the self-test fails if a
 rule names an element, text or label that doesn't exist.
+
+## Generating tests
+
+[`docs/`](docs) holds the documentation set an AI engine or a test engineer works from to generate and run tests
+against the workbench, in the same form as [Policy Desk's](../policy-desk/docs):
+
+| File | What it is |
+|---|---|
+| [`claims-workbench-automation-instructions.md`](docs/claims-workbench-automation-instructions.md) | Read first: what to read next, how to launch, the rules for scripts in each of the three stacks, done criteria |
+| [`claims-workbench-knowledge-base.md`](docs/claims-workbench-knowledge-base.md) | The full app description: windows and elements per release, exact texts and messages, rules with worked examples, seed data, the record, launch options, releases and drift, traps per driver |
+| [`claims-workbench-requirements.csv`](docs/claims-workbench-requirements.csv) | 32 requirements, 146 acceptance criteria (Given/When/Then) |
+| [`claims-workbench-test-cases.csv`](docs/claims-workbench-test-cases.csv) | 176 test cases traced to the acceptance criteria, with release-proof locators for Playwright, WebdriverIO and UI Automation and the `workbench.json` check for each |

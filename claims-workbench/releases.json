@@ -1,5 +1,5 @@
 {
-  "_comment": "UI release rules, the single source for the windows (src/renderer/hm.js), the native menus (src/main/menu.js) and the locator map (src/core/locators.js). Keys are the authored (v1) ids and words. Behaviour and data are the same in every release; only what a driver sees changes.",
+  "_comment": "UI release rules, the single source for the windows (src/renderer/hm.js), the native menu (src/main/main.js) and the locator map (src/core/locators.js). Keys are the authored (v1) ids and words. Behaviour and data are the same in every release; only what a driver sees changes.",
   "releases": ["v1", "v2", "v3", "v4"],
   "schemes": {"v1": "authored", "v2": "renamed", "v3": "random", "v4": "random"},
   "descriptions": {

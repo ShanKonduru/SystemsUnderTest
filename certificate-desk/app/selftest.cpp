@@ -72,6 +72,8 @@ int self_test(const std::wstring& app_dir) {
             CertificateRequest r = good();
             r.holder = std::string(60, 'x'); eq(validate_certificate(P("HMB-3001"), r, today), "", "60 characters");
             r.holder = std::string(61, 'x'); eq(validate_certificate(P("HMB-3001"), r, today), "The certificate holder is longer than 60 characters.", "61");
+            r.holder.clear(); for (int k = 0; k < 60; ++k) r.holder += "\xC3\xA9";   // 60 x "e acute", 120 bytes
+            eq(validate_certificate(P("HMB-3001"), r, today), "", "60 accented characters");
             r = good(); r.zip = "6270"; eq(validate_certificate(P("HMB-3001"), r, today), "The ZIP code must be 5 digits.", "4 digits");
             r = good(); r.zip = "6270a"; eq(validate_certificate(P("HMB-3001"), r, today), "The ZIP code must be 5 digits.", "letters");
             r = good(); r.state = ""; eq(validate_certificate(P("HMB-3001"), r, today), "Choose the holder's state.", "state");

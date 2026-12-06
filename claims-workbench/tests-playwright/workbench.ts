@@ -116,7 +116,7 @@ export const test = base.extend<{ wb: Workbench }>({
     const main = await app.firstWindow();
     await main.waitForLoadState("domcontentloaded");
     await use(new Workbench(app, main, dir));
-    // app.close() would wait on the "Discard the unsaved estimate?" box a test may leave behind: end the app instead.
+    // app.close() would wait on the "Discard the unsaved estimate and close the claim?" prompt a test may leave behind: end the app instead.
     const exited = new Promise((resolve) => app.process().once("exit", resolve));
     await app.evaluate(({ app }) => setTimeout(() => app.exit(0), 0)).catch(() => {});
     await exited;

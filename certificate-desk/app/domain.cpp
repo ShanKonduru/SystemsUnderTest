@@ -192,6 +192,13 @@ std::string money(double x) {
     return (x < 0 ? "-" : "") + whole_part + "." + frac;
 }
 
+// Characters, not bytes: the text is UTF-8, and "José" is 4 characters.
+size_t chars(const std::string& s) {
+    size_t n = 0;
+    for (unsigned char c : s) if ((c & 0xC0) != 0x80) ++n;
+    return n;
+}
+
 bool additional_insured_allowed(const Policy& p) { return p.line == "General Liability" || p.line == "Commercial Auto"; }
 
 bool can_issue(const Policy& p) {
@@ -206,7 +213,7 @@ std::string validate_certificate(const Policy& p, const CertificateRequest& r, c
     if (!can_issue(p)) return "Only active policies can have certificates.";
     std::string holder = trim(r.holder);
     if (holder.empty()) return "Enter the certificate holder.";
-    if (holder.size() > 60) return "The certificate holder is longer than 60 characters.";
+    if (chars(holder) > 60) return "The certificate holder is longer than 60 characters.";
     if (trim(r.address).empty()) return "Enter the holder's address.";
     if (trim(r.city).empty()) return "Enter the holder's city.";
     if (std::find(kStates.begin(), kStates.end(), r.state) == kStates.end()) return "Choose the holder's state.";
@@ -230,7 +237,7 @@ std::string validate_certificate(const Policy& p, const CertificateRequest& r, c
             return "Enter a valid email address.";
         }
     }
-    if (trim(r.operations).size() > 200) return "The description of operations is longer than 200 characters.";
+    if (chars(trim(r.operations)) > 200) return "The description of operations is longer than 200 characters.";
     return "";
 }
 

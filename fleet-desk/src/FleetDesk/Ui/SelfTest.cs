@@ -157,6 +157,8 @@ public static class SelfTest
                 var v1 = (Dictionary<string, object?>)((Dictionary<string, object?>)LocatorMap.Build()["windows"]!)["vehicle"]!;
                 var vin = (Dictionary<string, object?>)((Dictionary<string, object?>)v1["controls"]!)["txtVin"]!;
                 Eq((vin["automation_id"] as string, vin["name"] as string, vin["control_type"] as string), ("txtVin", "VIN:", "Edit"), "v1 VIN box");
+                var tab = (Dictionary<string, object?>)((Dictionary<string, object?>)((Dictionary<string, object?>)((Dictionary<string, object?>)LocatorMap.Build()["windows"]!)["main"]!)["controls"]!)["tabVehicles"]!;
+                Eq((tab["control_type"] as string, tab["name"] as string), ("TabItem", "Vehicles"), "v1 tab");
                 Ok(new Release(rules, "v3", 7).Id("txtVin") == new Release(rules, "v3", 7).Id("txtVin")
                    && new Release(rules, "v3", 7).Id("txtVin") != new Release(rules, "v3", 8).Id("txtVin"), "v3 ids per seed");
                 Eq(new Release(rules, "v2", 1).Id("txtVin"), "fdTxtVin", "v2 id");

@@ -8,6 +8,7 @@ const { USERS } = require("./seed");
 
 const MAX_ATTEMPTS = 3;
 const MAX_NOTE = 500;
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 class WorkbenchError extends Error {}
 
@@ -150,7 +151,7 @@ class Service {
     claim.lines = lines;
     claim.payable = defects.has("deductible_twice") ? domain.round2(Math.max(0, t.payable - claim.deductible)) : t.payable;
     if (claim.status === "Open") claim.status = "In review";
-    this.store.log(user.id, "estimate_saved", `${lines.length} lines, payable ${domain.money(t.payable)}`, id);
+    this.store.log(user.id, "estimate_saved", `${count(lines.length, "line", "lines")}, payable ${domain.money(t.payable)}`, id);
     return this.view(id);
   }
 
@@ -226,7 +227,7 @@ class Service {
   exportCsv(filter, file) {
     const user = this.requireUser();
     const rows = this.inbox(filter);
-    this.store.log(user.id, "inbox_exported", `${rows.length} claims to ${file}`);
+    this.store.log(user.id, "inbox_exported", `${count(rows.length, "claim", "claims")} to ${file}`);
     return { csv: domain.toCsv(rows), count: rows.length };
   }
 

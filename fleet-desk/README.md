@@ -172,3 +172,14 @@ only in [`releases.json`](releases.json). Behaviour and data are identical in ev
 - **Message boxes and the Save dialog** are Win32 windows, not WPF: `#32770` dialogs with Yes/No/OK buttons and a
   "File name" box.
 - **Hyperlinks (v4)** are content elements inside a TextBlock; the AutomationId is on the Hyperlink.
+
+## Generating tests
+
+[`docs/`](docs) holds the test-generation set, modelled on Policy Desk's:
+
+| File | What it is |
+|---|---|
+| [`docs/fleet-desk-automation-instructions.md`](docs/fleet-desk-automation-instructions.md) | Start here: setup, rules for scripts (locating, acting, waiting, record checks), done criteria |
+| [`docs/fleet-desk-knowledge-base.md`](docs/fleet-desk-knowledge-base.md) | The full behaviour reference: every window and element, exact texts, rating rules with worked examples, validation, seed data, the record, options, releases and WPF traps |
+| [`docs/fleet-desk-requirements.csv`](docs/fleet-desk-requirements.csv) | 26 requirements, 143 acceptance criteria (Given / When / Then) |
+| [`docs/fleet-desk-test-cases.csv`](docs/fleet-desk-test-cases.csv) | 180 test cases traced to the acceptance criteria, with release-proof locators, the `fleetdesk.json` check and the wait strategy |
