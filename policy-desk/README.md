@@ -157,8 +157,9 @@ py -3.12 -m venv .venv
 exits 0 only when the clean build passes and every defect makes at least one test fail. Add `--full` to run the
 whole suite against each defect (about 35 minutes).
 
-The suite moves the mouse and types, so it needs an unlocked desktop and isn't run in CI; CI lints it. Every
-launch has its own data and export folders, under `.pytest-tmp`.
+The suite moves the mouse and types, so it needs an unlocked desktop. CI runs it, and the defect matrix, on a
+GitHub Windows runner's desktop (the `ui-policy-desk` job). Every launch has its own data and export folders, under
+`.pytest-tmp`.
 
 Result on 2026-11-16: 28 passed on the clean build, and all 10 defects caught. Each failure names the symptom, for
 example `assert 'Pending' == 'Bound'` for `phantom_bind`.

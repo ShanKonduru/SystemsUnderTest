@@ -228,6 +228,31 @@ jobs:
           ruff check screens tests tools || exit /b 1
           python -m pytest --collect-only -q
 
+  # Policy Desk's baseline suite against the real app on a Windows runner's desktop, then the proof that it catches
+  # every planted defect. Like the other desktop-suite jobs it does not gate image publishing.
+  ui-policy-desk:
+    name: policy desk suite (Windows desktop)
+    needs: [sut-policy-desk]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: cmd
+        working-directory: policy-desk
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
+        with:
+          python-version: "3.12"
+      - name: the suite environment
+        run: |
+          python -m venv .venv || exit /b 1
+          .venv\Scripts\python -m pip install -r requirements-test.txt
+      - name: baseline suite (builds the app)
+        run: .venv\Scripts\python -m pytest -q
+      - name: defect matrix (every planted defect is caught)
+        run: .venv\Scripts\python tools\defect_matrix.py
+
   # PharmacyAssist: the server and the digital twin (one image, two roles), tested offline with the twin in process.
   sut-pharmacy-assist:
     name: pharmacy assist

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ctypes
 from pathlib import Path
 
 from pywinauto.application import WindowSpecification
@@ -90,6 +91,15 @@ class QuotesScreen(Screen):
         self.click("btnExport")
         dialog = self.main.child_window(title="Export quotes", control_type="Window")
         dialog.wait("exists", timeout=10)
-        dialog.child_window(auto_id="1001", control_type="Edit").wrapper_object().set_edit_text(str(path))
+        # Type the path: the common dialog can ignore a File name set through the ValuePattern (it does on GitHub's
+        # Windows runners) and save under the name it suggested.
+        name = dialog.child_window(auto_id="1001", control_type="Edit").wrapper_object()
+        name.set_focus()
+        name.type_keys("^a{BACKSPACE}", pause=0.02)
+        typed = "".join("{" + c + "}" if c in "+^%~(){}" else c for c in str(path))     # pywinauto's special keys
+        name.type_keys(typed, with_spaces=True, pause=0.01)
+        until(lambda: name.legacy_properties().get("Value") == str(path), "the path typed in File name")
+        handle = dialog.wrapper_object().handle
         dialog.child_window(title="Save", control_type="Button").wrapper_object().invoke()
-        until(lambda: not dialog.exists(timeout=0), "the Save dialog to close")
+        # A closed window's UI Automation element raises instead of answering, so ask Win32 whether it is gone.
+        until(lambda: not ctypes.windll.user32.IsWindow(handle), "the Save dialog to close")
