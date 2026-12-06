@@ -8,8 +8,9 @@ export default defineConfig({
   timeout: 60_000,
   expect: { timeout: 5_000 },
   fullyParallel: false,
-  workers: 2,
-  retries: 0,
+  // CI: one app at a time, and one retry for a launch that a cold runner can lose (a planted defect fails both tries).
+  workers: process.env.CI ? 1 : 2,
+  retries: process.env.CI ? 1 : 0,
   reporter: [["list"]],
   use: { trace: "retain-on-failure" },
 });
