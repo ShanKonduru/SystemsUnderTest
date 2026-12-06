@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- fleetdesk-cli.exe: the console build for the self-test and the locator map. It references the app, so it checks
+       release rules against, and reads the locator map from, the app's own windows. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>fleetdesk-cli</AssemblyName>
+    <RootNamespace>HarborMutual.FleetDesk.Cli</RootNamespace>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FleetDesk\FleetDesk.csproj" />
+  </ItemGroup>
+
+</Project>

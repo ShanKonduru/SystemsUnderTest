@@ -1,0 +1,53 @@
+<Window x:Class="HarborMutual.FleetDesk.Ui.VehicleWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{}{action} - {fleet}" SizeToContent="WidthAndHeight" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <Grid Margin="16">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="240"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="200"/>
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <Label x:Name="lblUnit" Grid.Row="0" Grid.Column="0" Content="_Unit number:" Target="{Binding ElementName=txtUnit}"/>
+        <TextBox x:Name="txtUnit" Grid.Row="0" Grid.Column="1" Margin="0,3"/>
+        <Label x:Name="lblVin" Grid.Row="0" Grid.Column="2" Content="_VIN:" Target="{Binding ElementName=txtVin}" Margin="12,0,0,0"/>
+        <TextBox x:Name="txtVin" Grid.Row="0" Grid.Column="3" Margin="0,3" CharacterCasing="Upper"/>
+
+        <Label x:Name="lblYear" Grid.Row="1" Grid.Column="0" Content="_Year:" Target="{Binding ElementName=txtYear}"/>
+        <TextBox x:Name="txtYear" Grid.Row="1" Grid.Column="1" Margin="0,3"/>
+        <Label x:Name="lblClass" Grid.Row="1" Grid.Column="2" Content="_Class:" Target="{Binding ElementName=cboClass}" Margin="12,0,0,0"/>
+        <ComboBox x:Name="cboClass" Grid.Row="1" Grid.Column="3" Margin="0,3" SelectionChanged="Class_Changed"/>
+
+        <Label x:Name="lblMake" Grid.Row="2" Grid.Column="0" Content="_Make:" Target="{Binding ElementName=cboMake}"/>
+        <ComboBox x:Name="cboMake" Grid.Row="2" Grid.Column="1" Margin="0,3" IsEditable="True"/>
+        <Label x:Name="lblModel" Grid.Row="2" Grid.Column="2" Content="M_odel:" Target="{Binding ElementName=txtModel}" Margin="12,0,0,0"/>
+        <TextBox x:Name="txtModel" Grid.Row="2" Grid.Column="3" Margin="0,3"/>
+
+        <Label x:Name="lblValue" Grid.Row="3" Grid.Column="0" Content="V_alue (USD):" Target="{Binding ElementName=txtValue}"/>
+        <TextBox x:Name="txtValue" Grid.Row="3" Grid.Column="1" Margin="0,3"/>
+        <Label x:Name="lblZip" Grid.Row="3" Grid.Column="2" Content="Garaging _ZIP:" Target="{Binding ElementName=txtZip}" Margin="12,0,0,0"/>
+        <TextBox x:Name="txtZip" Grid.Row="3" Grid.Column="3" Margin="0,3"/>
+
+        <Label x:Name="lblDriver" Grid.Row="4" Grid.Column="0" Content="_Driver:" Target="{Binding ElementName=cboDriver}"/>
+        <ComboBox x:Name="cboDriver" Grid.Row="4" Grid.Column="1" Margin="0,3" DisplayMemberPath="Name"/>
+        <CheckBox x:Name="chkHazmat" Grid.Row="4" Grid.Column="3" Content="_Hazardous materials" VerticalAlignment="Center" Margin="0,3"/>
+
+        <TextBlock x:Name="txtVehicleError" Grid.Row="5" Grid.ColumnSpan="4" Foreground="Firebrick" TextWrapping="Wrap"
+                   MinHeight="20" Margin="0,8,0,0"/>
+        <StackPanel Grid.Row="6" Grid.ColumnSpan="4" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+            <Button x:Name="btnSaveVehicle" Content="_Save" IsDefault="True" MinWidth="80" Margin="0,0,8,0" Click="Save_Click"/>
+            <Button x:Name="btnCancelVehicle" Content="Cancel" IsCancel="True" MinWidth="80"/>
+        </StackPanel>
+    </Grid>
+</Window>

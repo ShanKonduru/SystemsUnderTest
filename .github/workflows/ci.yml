@@ -385,11 +385,117 @@ jobs:
       - name: defect matrix (Playwright catches every planted defect)
         run: node tools/defect_matrix.mjs
 
+  # The native Win32 desktop app (C++, no framework): built with the Visual Studio C++ tools on the runner, then the
+  # self-test, the locator maps and the suite's lint. ui-certificate-desk drives the real app.
+  sut-certificate-desk:
+    name: certificate desk (Win32)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: cmd
+        working-directory: certificate-desk
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - name: build the app (warnings are errors)
+        run: app\build.bat
+      - name: self-test
+        run: app\bin\certdesk-cli.exe --self-test
+      - name: locator maps for every release
+        run: |
+          for %%r in (v1 v2 v3 v4) do app\bin\certdesk-cli.exe --locator-map %%r --release-seed 1 --out %RUNNER_TEMP%\certdesk-map-%%r.json || exit /b 1
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
+        with:
+          python-version: "3.12"
+      - name: lint and collect the baseline suite
+        run: |
+          python -m pip install -r requirements-test.txt || exit /b 1
+          ruff check screens tests tools || exit /b 1
+          python -m pytest --collect-only -q
+
+  ui-certificate-desk:
+    name: certificate desk suite (Windows desktop)
+    needs: [sut-certificate-desk]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: cmd
+        working-directory: certificate-desk
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
+        with:
+          python-version: "3.12"
+      - name: the suite environment
+        run: |
+          python -m venv .venv || exit /b 1
+          .venv\Scripts\python -m pip install -r requirements-test.txt
+      - name: baseline suite (builds the app)
+        run: .venv\Scripts\python -m pytest -q
+      - name: defect matrix (every planted defect is caught)
+        run: .venv\Scripts\python tools\defect_matrix.py
+
+  # The WPF desktop app (.NET 10): built, self-tested (its windows are built, not shown, to check the release rules and
+  # read the locator maps) and the suite linted. ui-fleet-desk drives the real app.
+  sut-fleet-desk:
+    name: fleet desk (WPF)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: cmd
+        working-directory: fleet-desk
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73  # v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+      - name: build the app (warnings are errors)
+        run: build.bat
+      - name: self-test
+        run: bin\fleetdesk-cli.exe --self-test
+      - name: locator maps for every release
+        run: |
+          for %%r in (v1 v2 v3 v4) do bin\fleetdesk-cli.exe --locator-map %%r --release-seed 1 --out %RUNNER_TEMP%\fleetdesk-map-%%r.json || exit /b 1
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
+        with:
+          python-version: "3.12"
+      - name: lint and collect the baseline suite
+        run: |
+          python -m pip install -r requirements-test.txt || exit /b 1
+          ruff check screens tests tools || exit /b 1
+          python -m pytest --collect-only -q
+
+  ui-fleet-desk:
+    name: fleet desk suite (Windows desktop)
+    needs: [sut-fleet-desk]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: cmd
+        working-directory: fleet-desk
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73  # v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
+        with:
+          python-version: "3.12"
+      - name: the suite environment
+        run: |
+          python -m venv .venv || exit /b 1
+          .venv\Scripts\python -m pip install -r requirements-test.txt
+      - name: baseline suite (builds the app)
+        run: .venv\Scripts\python -m pytest -q
+      - name: defect matrix (every planted defect is caught)
+        run: .venv\Scripts\python tools\defect_matrix.py
+
   # After every app's tests pass on main: publish the images TruAssure's pilot tests run (black-box, over HTTP).
   # Tags: sha-<commit> (what TruAssure pins) and latest.
   publish-images:
     name: publish images
-    needs: [sut-llm-factory, sut-chat-assistant, sut-claims-agent, sut-expense-agent, sut-scriptgen-agent, sut-multi-agent-desk, sut-automation-lab, sut-billing-service, sut-policy-desk, sut-pharmacy-assist, sut-pharmacy-assist-client, sut-claims-workbench]
+    needs: [sut-llm-factory, sut-chat-assistant, sut-claims-agent, sut-expense-agent, sut-scriptgen-agent, sut-multi-agent-desk, sut-automation-lab, sut-billing-service, sut-policy-desk, sut-pharmacy-assist, sut-pharmacy-assist-client, sut-claims-workbench, sut-certificate-desk, sut-fleet-desk]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

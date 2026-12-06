@@ -1,0 +1,141 @@
+<Window x:Class="HarborMutual.FleetDesk.Ui.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Harbor Mutual Fleet Desk 1.0" Width="1180" Height="740" MinWidth="900" MinHeight="560"
+        WindowStartupLocation="CenterScreen">
+    <Window.InputBindings>
+        <KeyBinding Key="E" Modifiers="Control" Command="{x:Static ApplicationCommands.SaveAs}"/>
+        <KeyBinding Key="N" Modifiers="Control" Command="{x:Static ApplicationCommands.New}"/>
+        <KeyBinding Key="F9" Command="{x:Static NavigationCommands.Refresh}"/>
+    </Window.InputBindings>
+    <Window.CommandBindings>
+        <CommandBinding Command="{x:Static ApplicationCommands.SaveAs}" Executed="Export_Click"/>
+        <CommandBinding Command="{x:Static ApplicationCommands.New}" Executed="Add_Click"/>
+        <CommandBinding Command="{x:Static NavigationCommands.Refresh}" Executed="Rate_Click"/>
+    </Window.CommandBindings>
+    <DockPanel>
+        <Menu x:Name="menuMain" DockPanel.Dock="Top">
+            <MenuItem x:Name="mnuFile" Header="_File">
+                <MenuItem x:Name="mnuExport" Header="_Export schedule..." InputGestureText="Ctrl+E" Click="Export_Click"/>
+                <Separator/>
+                <MenuItem x:Name="mnuSignOut" Header="Sign _out" Click="SignOut_Click"/>
+                <MenuItem x:Name="mnuExit" Header="E_xit" Click="Exit_Click"/>
+            </MenuItem>
+            <MenuItem x:Name="mnuFleet" Header="F_leet">
+                <MenuItem x:Name="mnuAdd" Header="_Add vehicle..." InputGestureText="Ctrl+N" Click="Add_Click"/>
+                <MenuItem x:Name="mnuEdit" Header="_Edit vehicle..." Click="Edit_Click"/>
+                <MenuItem x:Name="mnuRemove" Header="_Remove vehicle" Click="Remove_Click"/>
+                <Separator/>
+                <MenuItem x:Name="mnuRate" Header="Rate _fleet" InputGestureText="F9" Click="Rate_Click"/>
+            </MenuItem>
+            <MenuItem x:Name="mnuHelp" Header="_Help">
+                <MenuItem x:Name="mnuAbout" Header="_About Fleet Desk" Click="About_Click"/>
+            </MenuItem>
+        </Menu>
+        <ToolBarTray DockPanel.Dock="Top">
+            <ToolBar x:Name="toolMain" ToolBarTray.IsLocked="True">
+                <Button x:Name="btnAdd" Content="_Add vehicle..." Click="Add_Click"/>
+                <Button x:Name="btnEdit" Content="_Edit..." Click="Edit_Click"/>
+                <Button x:Name="btnRemove" Content="_Remove" Click="Remove_Click"/>
+                <Separator/>
+                <Button x:Name="btnRate" Content="Rate _fleet" Click="Rate_Click"/>
+                <Button x:Name="btnExport" Content="E_xport..." Click="Export_Click"/>
+            </ToolBar>
+        </ToolBarTray>
+        <StatusBar DockPanel.Dock="Bottom">
+            <StatusBarItem><TextBlock x:Name="sbText"/></StatusBarItem>
+            <StatusBarItem HorizontalAlignment="Right">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="sbFleet" Margin="0,0,16,0"/>
+                    <TextBlock x:Name="sbUser" Margin="0,0,16,0"/>
+                    <TextBlock x:Name="sbRelease"/>
+                </StackPanel>
+            </StatusBarItem>
+        </StatusBar>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="250"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TreeView x:Name="tvFleets" Margin="8" SelectedItemChanged="Tree_Changed"/>
+            <TabControl x:Name="tabMain" Grid.Column="1" Margin="0,8,8,8" SelectionChanged="Tab_Changed">
+                <TabItem x:Name="tabVehicles" Header="_Vehicles">
+                    <DockPanel Margin="8">
+                        <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="260"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Label x:Name="lblSearch" Content="_Search:" Target="{Binding ElementName=txtSearch}"/>
+                            <TextBox x:Name="txtSearch" Grid.Column="1" VerticalContentAlignment="Center" TextChanged="Search_Changed"/>
+                            <Button x:Name="btnClearSearch" Grid.Column="2" Content="Clear" Margin="6,0,0,0" MinWidth="60" Click="ClearSearch_Click"/>
+                            <TextBlock x:Name="txtCount" Grid.Column="3" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        </Grid>
+                        <DataGrid x:Name="dgVehicles" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
+                                  CanUserAddRows="False" HeadersVisibility="Column" MouseDoubleClick="Grid_DoubleClick"
+                                  SelectionChanged="Grid_SelectionChanged" EnableRowVirtualization="True">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Unit" Binding="{Binding Unit}" Width="80"/>
+                                <DataGridTextColumn Header="VIN" Binding="{Binding Vin}" Width="170"/>
+                                <DataGridTextColumn Header="Year" Binding="{Binding Year}" Width="55"/>
+                                <DataGridTextColumn Header="Make" Binding="{Binding Make}" Width="110"/>
+                                <DataGridTextColumn Header="Model" Binding="{Binding Model}" Width="120"/>
+                                <DataGridTextColumn Header="Class" Binding="{Binding Class}" Width="70"/>
+                                <DataGridTextColumn Header="Value" Binding="{Binding Value, StringFormat={}{0:#,##0}}" Width="80"/>
+                                <DataGridTextColumn Header="Hazmat" Binding="{Binding Hazmat}" Width="60"/>
+                                <DataGridTextColumn Header="Premium" Binding="{Binding Premium, StringFormat={}{0:#,##0.00}}" Width="*"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                </TabItem>
+                <TabItem x:Name="tabDrivers" Header="_Drivers">
+                    <ListBox x:Name="lbDrivers" Margin="8">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="2,4">
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                                    <TextBlock Foreground="DimGray">
+                                        <Run Text="{Binding License, Mode=OneWay}"/> · <Run Text="{Binding YearsLicensed, Mode=OneWay}"/> years licensed · <Run Text="{Binding Violations, Mode=OneWay}"/> violations
+                                    </TextBlock>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </TabItem>
+                <TabItem x:Name="tabPremium" Header="_Premium">
+                    <Grid Margin="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="180"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Text="Vehicles" Margin="0,4"/>
+                        <TextBlock x:Name="valVehicles" Grid.Row="0" Grid.Column="1" Margin="0,4"/>
+                        <TextBlock Grid.Row="1" Text="Subtotal" Margin="0,4"/>
+                        <TextBlock x:Name="valSubtotal" Grid.Row="1" Grid.Column="1" Margin="0,4"/>
+                        <TextBlock Grid.Row="2" Text="Fleet discount" Margin="0,4"/>
+                        <TextBlock x:Name="valDiscount" Grid.Row="2" Grid.Column="1" Margin="0,4"/>
+                        <TextBlock Grid.Row="3" Text="Fleet premium" Margin="0,4" FontWeight="Bold"/>
+                        <TextBlock x:Name="valTotal" Grid.Row="3" Grid.Column="1" Margin="0,4" FontWeight="Bold"/>
+                        <StackPanel Grid.Row="4" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,16,0,0">
+                            <Button x:Name="btnRateNow" Content="Rate fleet _now" MinWidth="110" Click="Rate_Click"/>
+                            <ProgressBar x:Name="prgRating" Width="160" Height="14" Margin="12,0,0,0" IsIndeterminate="True" Visibility="Collapsed"/>
+                        </StackPanel>
+                        <TextBlock Grid.Row="5" Text="Last rating" Margin="0,12,0,4"/>
+                        <TextBlock x:Name="valLastRating" Grid.Row="5" Grid.Column="1" Margin="0,12,0,4" TextWrapping="Wrap"/>
+                    </Grid>
+                </TabItem>
+            </TabControl>
+        </Grid>
+    </DockPanel>
+</Window>

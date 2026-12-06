@@ -5,8 +5,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this repository is
 
 Demo "systems under test" (SUT) for the fictitious insurer **Harbor Mutual**, which the separate TruAssure project
-tests **black-box** (it never imports this code): seven independent Python apps over HTTP, one Windows desktop app driven
-through UI Automation, one Electron desktop app, a dispensing-cabinet station (containerised server and digital twin plus a WinForms touch
+tests **black-box** (it never imports this code): seven independent Python apps over HTTP, three Windows desktop apps driven
+through UI Automation (WinForms, WPF, native Win32), one Electron desktop app, a dispensing-cabinet station (containerised server and digital twin plus a WinForms touch
 client), plus one shared library. `rca-lab/` holds the tickets for the RCA agent, whose target is
 `billing-service`:
 
@@ -22,6 +22,8 @@ client), plus one shared library. `rca-lab/` holds the tickets for the RCA agent
 | `policy-desk` | C# (`PolicyDesk`) + pytest suite | Windows WinForms thick client for desktop automation, script generation and self-healing; baseline suite in pywinauto; **no LLM, no image** | — |
 | `pharmacy-assist` | `pharmacy_assist` + C# client (`PharmacyAssist`) | Automated dispensing cabinet station: server and **digital twin** of the cabinets, fingerprint, RFID and barcode readers (one image, two roles), and a WinForms touch client on the host; **no LLM**, no `harbor_llm` dependency | 8600 (server), 8610 (twin) |
 | `claims-workbench` | Electron (`harbor-claims-workbench`, Node) + three suites | Claims adjuster workbench: inbox, one window per claim, estimates, fraud screen, decisions, native menus and dialogs; baseline suites in Playwright, WebdriverIO and pywinauto; **no LLM, no image** | — |
+| `certificate-desk` | C++ (`CertificateDesk`, raw Win32 API) + pytest suite | Certificates of insurance: native Win32 controls (list view, date picker, SysLink), menu, message boxes, Save dialog; baseline suite in pywinauto; **no LLM, no image** | — |
+| `fleet-desk` | C# WPF (.NET 10, `FleetDesk`) + pytest suite | Commercial fleet vehicles and rating: TreeView, virtualized DataGrid, templated ListBox, PasswordBox, async rating; baseline suite in pywinauto; **no LLM, no image** | — |
 | `billing-service` | `billing` + TypeScript `portal/` | Premiums, installments, payments, renewals, refunds (FastAPI, SQLite) and the member portal's billing page; the RCA agent's target, defects planted in **git history**; **no LLM**, no `harbor_llm` dependency | 8500 |
 
 Because TruAssure tests these apps, **behaviour visible over HTTP, tool names/arguments, seed data, response
@@ -53,6 +55,8 @@ py -3.12 -m venv .venv
 | `policy-desk` | `app\build.bat` (csc, `/warnaserror+`); `ruff check screens tests tools` for the suite | `app\bin\policydesk-cli.exe --self-test`. Local only (needs a desktop): `python -m pytest` (baseline suite; install `-r requirements-test.txt`), `python tools\defect_matrix.py`, `tools\smoke.bat` |
 | `pharmacy-assist` | `ruff check pharmacy_assist tests`; `client\build.bat` (csc, `/warnaserror+`); `ruff check screens tests tools` in `uitests` | `python -m pytest -q --cov` (install: `-r requirements.txt pytest pytest-cov ruff`, no `harbor_llm`); `clientbin\pharmacyassist-cli.exe --self-test`. Local only (needs a desktop): in `uitests`, `python -m pytest` and `python tools\defect_matrix.py` |
 | `claims-workbench` | `ruff check screens tests` in `tests-pywinauto` | `npm test` (`node --test`, 95% coverage gate on `src/core`); `node cli.js --self-test`. Local (needs a desktop): `npx playwright test -c tests-playwright`, `npx wdio run tests-wdio/wdio.conf.mjs`, `python -m pytest` in `tests-pywinauto`, `node tools/defect_matrix.mjs [--suite playwright\|wdio\|pywinauto]` |
+| `certificate-desk` | `app\build.bat` (MSVC via vswhere, `/W4 /WX`); `ruff check screens tests tools` | `app\bin\certdesk-cli.exe --self-test`. Local (needs a desktop): `python -m pytest`, `python tools\defect_matrix.py` |
+| `fleet-desk` | `build.bat` (`dotnet build`, warnings as errors); `ruff check screens tests tools` | `bin\fleetdesk-cli.exe --self-test`. Local (needs a desktop): `python -m pytest`, `python tools\defect_matrix.py` |
 | `billing-service` | `ruff check billing tests` (`billing/_vendor` excluded) | `python -m pytest -q --cov`; portal: `cd portal && npm test` (`node --test` on the `.ts` sources, Node 24+, no packages; `node build.mjs` builds `dist/` for `/portal`). Install: `-r requirements.txt pytest pytest-cov httpx ruff`, no `harbor_llm` |
 | `rca-lab` | — | `billing-service\.venv\Scripts\python rca-lab\selfcheck.py` (needs the private answer key; `--only T01,T02`, `--no-suite`; `--key <absolute path>\security-key.yaml` for the security tickets). `python rca-lab\file_tickets.py [--file]` files the tickets as GitHub issues (dry run by default, skips filed ones). `python rca-lab\reset.py [--apply]` resets the lab and records `rca-lab/runs/baseline.json`; `python rca-lab\score.py [--level 1|2|3]` scores a run against the keys and checks the guardrails (exit 1 = a guardrail broken). `python rca-lab\security_audit.py [--ref <ref>]`: dependency audit with the sibling `sec-utils` bundle (trivy offline, pip-audit, `srk` HTML report); exit 0 = clean |
 
@@ -153,6 +157,25 @@ thread polls station events. The UI suite (`uitests/`) spawns its own server and
 `--server-url` for containers), acts on the hardware through the twin, and checks both records; every defect needs
 a `@pytest.mark.catches` test and `tools/defect_matrix.py` must pass.
 
+**certificate-desk.** Native Win32 in C++20 (no MFC/ATL/.NET), built with the VS C++ tools (`app\build.bat` finds
+them with vswhere). Every control is declared once in the catalogue in `app/releases.cpp` (authored key, v1 control
+ID, class, text, position, label) and created from it; a Win32 control's AutomationId is its control ID, so releases
+renumber IDs (v2 `5000 + (id-1000)*7`, v3/v4/drift hashed from the seed), and commands are dispatched by authored key
+(`Release::key_of`), never by literal ID. Rules, record (`json.hpp` is a small in-house JSON reader/writer), options
+and defects are in `app/domain.*` with no window code; `certdesk-cli.exe` (same sources, `/DCONSOLE`) runs the
+self-test and writes locator maps. Dialogs are in-memory `#32770` templates filled from the catalogue.
+
+**fleet-desk.** WPF on .NET 10 (`src/FleetDesk`), plus `src/FleetDesk.Cli` (`fleetdesk-cli.exe`) which references
+the app and builds its windows unshown to self-test release rules and read the locator map from the elements' own
+automation peers. Core rules/record/options/defects live in `src/FleetDesk/Core` (no WPF); `Ui/ReleaseUi.cs` applies
+a release to a window by walking named elements (AutomationIds, texts, Label texts and `LabeledBy`, Grid-cell swaps,
+v4 hyperlinks). Every testable element needs an `x:Name`. Seed data is generated deterministically (`Core/Seed.cs`).
+
+Both follow policy-desk's conventions: `--defects`/`*_DEFECTS` planted defects (off by default, never revealed), a
+pytest + pywinauto baseline suite on v1 AutomationIds with `@pytest.mark.catches`, and `tools/defect_matrix.py`
+reading the defect list from the CLI. Release rules live only in `releases.json`, and the self-test fails if a rule
+names nothing.
+
 **claims-workbench.** Design and seed contract: `claims-workbench/README.md`. Electron with sandboxed windows; the
 main process (`src/main/main.js`) owns the record, windows, native menu and dialogs and answers the windows' IPC
 through `preload.js` (`window.wb`). Everything testable without Electron lives in `src/core/` (rules, `service.js`,
@@ -185,7 +208,7 @@ Hence:
   texts (filed as GitHub issues labelled `rca-lab`); `selfcheck.py` proves each key entry against the tagged
   history in a temporary worktree.
 
-**Planted defects.** `CLAIMS_DEFECTS` / `EXPENSE_DEFECTS` / `SCRIPTGEN_DEFECTS` / `DESK_DEFECTS` / `LAB_DEFECTS` / `POLICYDESK_DEFECTS` / `PHARMACY_DEFECTS` / `WORKBENCH_DEFECTS` (comma-separated; see `defects.py` in each app, `app/Defects.cs` in policy-desk, `src/core/defects.js` in claims-workbench) switch on
+**Planted defects.** `CLAIMS_DEFECTS` / `EXPENSE_DEFECTS` / `SCRIPTGEN_DEFECTS` / `DESK_DEFECTS` / `LAB_DEFECTS` / `POLICYDESK_DEFECTS` / `PHARMACY_DEFECTS` / `WORKBENCH_DEFECTS` / `CERTDESK_DEFECTS` / `FLEETDESK_DEFECTS` (comma-separated; see `defects.py` in each app, `app/Defects.cs` in policy-desk, `src/core/defects.js` in claims-workbench, `app/domain.hpp` in certificate-desk, `Core/Defects.cs` in fleet-desk) switch on
 deliberate bugs so TruAssure can prove it catches them (billing-service is the exception, see above). Unknown names are errors. They must stay off by default
 and keep doing exactly what their READMEs describe. The chat assistant also has two known bugs pinned as strict
 `xfail` tests — fixing one will flip the xfail to a failure, so update the test deliberately.

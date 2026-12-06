@@ -1,0 +1,55 @@
+{
+  "_comment": "UI release rules, the single source for the windows (Ui/ReleaseUi.cs) and the locator map. Keys are the authored x:Names and texts. The build copies this file next to the exes.",
+  "releases": ["v1", "v2", "v3", "v4"],
+  "schemes": {"v1": "authored", "v2": "renamed", "v3": "random", "v4": "random"},
+  "descriptions": {
+    "v1": "Baseline: the app as written; every AutomationId is the element's x:Name.",
+    "v2": "Redesign: every AutomationId renamed (fd + x:Name), button, menu, tab and title texts changed, two pairs of fields swapped. Labels are stable.",
+    "v3": "Dynamic: v2's texts and swaps, with random AutomationIds on every launch (fixed with --release-seed).",
+    "v4": "Structural: v3, plus reworded labels (so field Names change), three buttons shown as hyperlinks and one more swap."
+  },
+  "swaps": {
+    "v2": [["cboMake", "txtModel"], ["txtValue", "txtZip"]],
+    "v3": [["cboMake", "txtModel"], ["txtValue", "txtZip"]],
+    "v4": [["cboMake", "txtModel"], ["txtValue", "txtZip"], ["txtUser", "pwdPassword"]]
+  },
+  "hyperlinks": {
+    "v4": {"btnRate": "link", "btnExport": "link", "btnClearSearch": "link"}
+  },
+  "text": {
+    "v2": {
+      "Harbor Mutual Fleet Desk 1.0": "Fleet Desk 1.1 - Harbor Mutual", "Sign in - Harbor Mutual Fleet Desk": "Harbor Mutual - Log in",
+      "Add vehicle": "New unit", "Edit vehicle": "Change unit",
+      "Sign in": "Log in", "_Add vehicle...": "_New unit...", "_Edit...": "_Change...", "_Remove": "_Delete",
+      "Rate _fleet": "_Price fleet", "E_xport...": "E_xport CSV...", "Clear": "Reset", "Rate fleet _now": "_Price now",
+      "_Save": "_OK", "_Vehicles": "_Units", "_Drivers": "_Operators", "_Premium": "_Pricing",
+      "_Export schedule...": "_Export units...", "_Edit vehicle...": "_Change unit...", "_Remove vehicle": "_Delete unit",
+      "_Hazardous materials": "_Hazmat cargo"
+    },
+    "v3": {
+      "Harbor Mutual Fleet Desk 1.0": "Fleet Desk 1.1 - Harbor Mutual", "Sign in - Harbor Mutual Fleet Desk": "Harbor Mutual - Log in",
+      "Add vehicle": "New unit", "Edit vehicle": "Change unit",
+      "Sign in": "Log in", "_Add vehicle...": "_New unit...", "_Edit...": "_Change...", "_Remove": "_Delete",
+      "Rate _fleet": "_Price fleet", "E_xport...": "E_xport CSV...", "Clear": "Reset", "Rate fleet _now": "_Price now",
+      "_Save": "_OK", "_Vehicles": "_Units", "_Drivers": "_Operators", "_Premium": "_Pricing",
+      "_Export schedule...": "_Export units...", "_Edit vehicle...": "_Change unit...", "_Remove vehicle": "_Delete unit",
+      "_Hazardous materials": "_Hazmat cargo"
+    },
+    "v4": {
+      "Harbor Mutual Fleet Desk 1.0": "Harbor Mutual Fleet Desk 2.0", "Sign in - Harbor Mutual Fleet Desk": "Fleet Desk 2.0 - Sign in",
+      "Add vehicle": "Register unit", "Edit vehicle": "Amend unit",
+      "Sign in": "Continue", "_Add vehicle...": "_Register...", "_Edit...": "_Amend...", "_Remove": "_Retire",
+      "Rate _fleet": "_Quote fleet", "E_xport...": "_Download...", "Clear": "Show all", "Rate fleet _now": "_Quote now",
+      "_Save": "_Apply", "_Vehicles": "_Fleet list", "_Drivers": "_Crew", "_Premium": "_Quote",
+      "_Export schedule...": "_Download schedule...", "_Edit vehicle...": "_Amend unit...", "_Remove vehicle": "_Retire unit",
+      "_Hazardous materials": "_Dangerous goods"
+    }
+  },
+  "labels": {
+    "v4": {
+      "_User name:": "_Agent ID:", "_Password:": "Pass_phrase:", "_Search:": "_Find units:", "_Unit number:": "_Fleet no.:",
+      "_VIN:": "_Chassis no.:", "_Year:": "Model _year:", "_Class:": "_Weight class:", "_Make:": "_Manufacturer:",
+      "M_odel:": "_Model line:", "V_alue (USD):": "_Insured value:", "Garaging _ZIP:": "Garage _postcode:", "_Driver:": "_Operator:"
+    }
+  }
+}

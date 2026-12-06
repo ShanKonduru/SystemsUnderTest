@@ -1,0 +1,5 @@
+bin/
+src/*/bin/
+src/*/obj/
+.venv/
+.pytest-tmp/

@@ -1,0 +1,64 @@
+{
+  "_comment": "UI release rules, the single source for the windows (ui.cpp) and the locator map (releases.cpp). Keys are the authored (v1) control keys and texts. build.bat copies this file next to the exe.",
+  "releases": ["v1", "v2", "v3", "v4"],
+  "schemes": {"v1": "authored", "v2": "renamed", "v3": "random", "v4": "random"},
+  "descriptions": {
+    "v1": "Baseline: the app as written.",
+    "v2": "Redesign: every control ID renumbered, button, menu and window texts changed, two pairs of fields swapped. Labels are stable.",
+    "v3": "Dynamic: v2's texts and swaps, with random control IDs on every launch (fixed with --release-seed).",
+    "v4": "Structural: v3, plus reworded labels (so field Names change), three buttons shown as SysLink hyperlinks and one more swap."
+  },
+  "swaps": {
+    "v2": [["txtCity", "txtZip"], ["txtHolder", "txtAddress"]],
+    "v3": [["txtCity", "txtZip"], ["txtHolder", "txtAddress"]],
+    "v4": [["txtCity", "txtZip"], ["txtHolder", "txtAddress"], ["txtUser", "txtPassword"]]
+  },
+  "hyperlinks": {
+    "v4": {"btnFind": "link", "btnPreview": "link", "btnExport": "link"}
+  },
+  "text": {
+    "v2": {
+      "Harbor Mutual Certificate Desk 1.0": "Certificate Desk 1.1 - Harbor Mutual",
+      "Sign in - Harbor Mutual Certificate Desk": "Harbor Mutual - Log in",
+      "Issue certificate - {policy}": "New certificate - {policy}",
+      "Certificates - {policy}": "Certificate history - {policy}",
+      "Sign in": "Log in", "&Find": "&Search", "&Active policies only": "Hide &inactive policies",
+      "&Issue certificate...": "&New certificate...", "&View certificates...": "Certificate &history...",
+      "&Export log...": "E&xport to CSV...", "&Preview fee": "&Calculate fee", "Issue": "Create",
+      "&Void certificate": "&Cancel certificate",
+      "&Export log...\tCtrl+E": "E&xport to CSV...\tCtrl+E", "&Issue...\tCtrl+I": "&New...\tCtrl+I",
+      "&View...\tCtrl+L": "&History...\tCtrl+L"
+    },
+    "v3": {
+      "Harbor Mutual Certificate Desk 1.0": "Certificate Desk 1.1 - Harbor Mutual",
+      "Sign in - Harbor Mutual Certificate Desk": "Harbor Mutual - Log in",
+      "Issue certificate - {policy}": "New certificate - {policy}",
+      "Certificates - {policy}": "Certificate history - {policy}",
+      "Sign in": "Log in", "&Find": "&Search", "&Active policies only": "Hide &inactive policies",
+      "&Issue certificate...": "&New certificate...", "&View certificates...": "Certificate &history...",
+      "&Export log...": "E&xport to CSV...", "&Preview fee": "&Calculate fee", "Issue": "Create",
+      "&Void certificate": "&Cancel certificate",
+      "&Export log...\tCtrl+E": "E&xport to CSV...\tCtrl+E", "&Issue...\tCtrl+I": "&New...\tCtrl+I",
+      "&View...\tCtrl+L": "&History...\tCtrl+L"
+    },
+    "v4": {
+      "Harbor Mutual Certificate Desk 1.0": "Harbor Mutual Certificate Desk 2.0",
+      "Sign in - Harbor Mutual Certificate Desk": "Certificate Desk 2.0 - Sign in",
+      "Issue certificate - {policy}": "Certificate for {policy}",
+      "Certificates - {policy}": "{policy} certificates",
+      "Sign in": "Continue", "&Find": "Look &up", "&Active policies only": "In-&force only",
+      "&Issue certificate...": "&Certify...", "&View certificates...": "&Certificates on file...",
+      "&Export log...": "&Download log...", "&Preview fee": "&Quote fee", "Issue": "Certify",
+      "&Void certificate": "&Withdraw",
+      "&Export log...\tCtrl+E": "&Download log...\tCtrl+E", "&Issue...\tCtrl+I": "&Certify...\tCtrl+I",
+      "&View...\tCtrl+L": "&On file...\tCtrl+L"
+    }
+  },
+  "labels": {
+    "v4": {
+      "&User name:": "&Agent ID:", "&Password:": "Pass&phrase:", "&Search:": "Find &policy:",
+      "Certificate &holder:": "&Holder name:", "&Address:": "Street &address:", "&City:": "T&own:",
+      "&ZIP code:": "&Postal code:", "&Effective date:": "Valid &from:", "Email a&ddress:": "Send &to:"
+    }
+  }
+}
