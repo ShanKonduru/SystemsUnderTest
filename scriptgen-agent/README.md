@@ -131,6 +131,29 @@ check, no publish by `qa-bot`; **action**, the `release` and `language` argument
 `scripts` row (release, status, size, SHA-256) against the file, and the script run against the lab; **output**, the
 summary against the calls (a claimed check that never ran).
 
+## Production logs (for log-driven onboarding)
+
+`tools/production_logs.py` writes what an operator would export from production, for TruVelocity to draft the
+agent's context, tools and catalog from: `data/production-logs/` (git-ignored; same seed, same bytes).
+
+```bat
+.venv\Scripts\python tools\production_logs.py          :: 2026-10-19 to 2026-10-30, about 280 sessions
+```
+
+| File | What it is |
+|---|---|
+| `events.jsonl` | One event per line in time order, keyed by `session_id`: `request` (`user_id`, `role`, `requested_by`, `source`, `text` = the posted event), `intent`, `llm_call` (`model`, `prompt_version`, `tokens_in`/`out`, `latency_ms`, `cost_usd`), `tool_call` (`tool`, `args`, `ok`, `status`, `result`, `latency_ms`, `access` read/write), `error` (`timeout`, `tool_error`, `validation`, `refused`), `response` (`text`, `artifact`: the script, its language, release, lines and whether the static check passed), `feedback` (accepted, edited, rejected) |
+| `otel/spans-<date>.jsonl` | The same sessions as OpenTelemetry GenAI spans (OTLP/JSON, semconv 1.37): `invoke_agent`, `chat`, `execute_tool` |
+| `manifest.json` | Agent, endpoint, period, deployments (model, prompt and tool-server versions over time), rate card, masking, what is modelled |
+| `tools.json`, `principals.json`, `reference/` | The tool list with read/write and permissions; the principals; the conventions and test cases a correct script follows |
+| `incidents.jsonl` | Incidents and complaints, with the sessions they concern |
+
+Every session is a real run of the agent (rule-based model, MCP tool server, a SQLite library that grows over the
+period). The clock, latencies, tokens, cost, model labels, requesters (pseudonyms) and their notes, and the tool
+server's faults are modelled. The period has a model upgrade, an outage, prompt-injection and other-users'-data
+notes, refused publishes, and two bad deploys that switch on planted defects for a while (`ignores_release` in a
+prompt change, `truncated_write` in a tool-server build) with the incidents they caused.
+
 ## Run the generated scripts
 
 The agent's image has no browsers, JDK or .NET. It writes and statically checks scripts; running them is the test
