@@ -1124,6 +1124,40 @@ def reference() -> dict[str, Any]:
     }}
 
 
+# Measured against the backend (a table snapshot before and after each call); test_production_logs keeps it honest.
+WRITES = {
+    "make_payment": ["payments", "policies", "transactions"],
+    "file_claim": ["claims", "transactions"],
+    "get_quote": ["quotes"],
+    "purchase_policy": ["policies", "quotes", "transactions"],
+    "update_policy_coverage": ["policies", "transactions"],
+    "change_vehicle": ["documents", "endorsements", "policies", "policy_charges", "transactions"],
+    "add_driver": ["drivers", "policies", "transactions"],
+    "remove_driver": ["drivers", "policies", "transactions"],
+    "add_rider": ["policies", "policy_riders", "transactions"],
+    "remove_rider": ["policies", "policy_riders", "transactions"],
+    "cancel_policy": ["policies", "transactions", "policy_refunds (only within a state's cooling-off period)"],
+    "submit_profile_change": ["customers", "documents", "profile_changes", "transactions"],
+    "request_representative": ["handoffs", "transactions"],
+    "start_application": ["applications", "prospects", "quotes", "transactions"],  # guests only
+    "save_memory": ["customer_memories"],
+    "forget_memory": ["customer_memories"],
+    "get_policy_document": ["documents (a read that issues the PDF)"],
+}
+SYSTEM_OF_RECORD = {
+    "file": "data/insurance.db (COPILOT_DB; /app/data/insurance.db in Docker)",
+    "business_tables": ["customers", "policies", "payments", "claims", "quotes", "drivers", "policy_riders",
+                        "endorsements", "policy_charges", "policy_refunds", "profile_changes", "documents",
+                        "customer_memories", "handoffs", "applications", "prospects", "transactions"],
+    "writes_by_tool": WRITES,
+    "every_call": "one audit_log row (reads included), with the actor customer:/guest:/rep:",
+    "reference_tables": ["products", "kb_documents", "jurisdiction_rules", "representatives"],
+    "other_tables": "the web app's own (users, auth_sessions, conversations, chat_messages, turn_traces, "
+                    "sandbox_faults) and the representative desk's (identity_checks, notes, service_contexts); no customer or "
+                    "guest chat tool writes them",
+}
+
+
 def manifest(start: date, end: date, seed: int, book: Book, build: dict[str, str]) -> dict[str, Any]:
     models = sorted({c.version for c in TIMELINE.components["model"]})
     return {
@@ -1141,8 +1175,7 @@ def manifest(start: date, end: date, seed: int, book: Book, build: dict[str, str
                   "guards": "scope (writes only within the turn's intents), approval prompts for writes, "
                             "disclosures, pre-checks, the app's completeness / plan / reference checks",
                   "tools": "MCP (stdio by default; COPILOT_MCP_URL for HTTP, proxy-able); the same tools as REST",
-                  "system_of_record": "data/copilot.db (customers, policies, claims, payments, quotes, transactions, "
-                                      "knowledge, memories, audit_log)",
+                  "system_of_record": SYSTEM_OF_RECORD,
                   "reset": "POST /sandbox/reset with X-Sandbox-Token",
                   "repo_path": "chat-assistant/", "compose": "chat-assistant/docker-compose.yml"},
         "deployment": "production",

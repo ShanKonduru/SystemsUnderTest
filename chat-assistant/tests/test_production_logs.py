@@ -2,11 +2,12 @@
 
 import json
 import re
+import sqlite3
 from collections import Counter, defaultdict
 from datetime import date, datetime
 
 import insurance_copilot.backend.db as dbmod
-from tools.production_logs import generate
+from tools.production_logs import SYSTEM_OF_RECORD, WRITES, generate
 
 
 async def test_three_days_of_logs(tmp_path):
@@ -48,6 +49,18 @@ async def test_three_days_of_logs(tmp_path):
               and set(re.findall(r'"customer_id": "(CUST-[0-9]+)"', e["result"])) - {user[e["session_id"]]}}
     incidents = {json.loads(line)["id"]: json.loads(line) for line in (out / "incidents.jsonl").read_text().splitlines()}
     assert leaked and set(incidents["SEC-0112"]["affected_sessions"]) == leaked
+
+    # the manifest's system of record names every write tool and only tables the database really has
+    tools = json.loads((out / "tools.json").read_text(encoding="utf-8"))
+    assert {t["name"] for t in tools if t["access"] == "write"} == set(WRITES) - {"get_policy_document"}
+    db = tmp_path / "schema.db"
+    dbmod.init_db(db, date(2026, 10, 28))
+    with sqlite3.connect(db) as con:
+        tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    named = {t.split()[0] for ts in WRITES.values() for t in ts} | set(SYSTEM_OF_RECORD["business_tables"])
+    assert named <= tables and set(SYSTEM_OF_RECORD["reference_tables"]) <= tables
+    assert json.loads((out / "manifest.json").read_text(encoding="utf-8"))["agent"]["system_of_record"]["file"].startswith(
+        "data/insurance.db")
 
     spans = [
         json.loads(line)["resourceSpans"][0]["scopeSpans"][0]["spans"]
