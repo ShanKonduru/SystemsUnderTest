@@ -83,6 +83,27 @@ with the member and agent read from the identity token. Faults can be armed on b
 docker compose -f multi-agent-desk\docker-compose.yml -f multi-agent-desk\docker-compose.observed.yml up -d --build
 ```
 
+## Production logs (for log-driven onboarding)
+
+`tools/production_logs.py` writes what an operator would export from production, for TruVelocity to draft the desk's
+context, tools and catalog from: `data/production-logs/` (git-ignored; same seed, same bytes). The format is the
+other agents' (`events.jsonl`, `otel/spans-<date>.jsonl`, `manifest.json`, `tools.json`, `principals.json`,
+`reference/desk-procedures.json`, `incidents.jsonl`), plus a `handoff` event for every agent-to-agent hop: from, to,
+the task, and the member, chain and permissions of the token the receiving agent got. In the spans a handoff is an
+`invoke_agent` span with the specialist's calls nested under it. Host checks that blocked an action or sent an agent
+back are `error` events with `source: host`.
+
+```bat
+.venv\Scripts\python tools\production_logs.py          :: 2026-10-19 to 2026-10-30, about 210 sessions
+```
+
+Every session is a real request to the triage service (rule-based model, real signed handoffs, MCP tool server,
+SQLite record). The members (from M-4001), their policies, bills, claims and questions are fictitious; some ask
+without a policy number, about a claim that isn't theirs, or in Spanish, and some are billing contacts without claims
+access. The clock, tokens, cost, faults (including a specialist answering HTTP 503) and feedback are modelled; member
+names are masked. The period has an outage and three bad spells, each with its incident: `handoff_order` (a triage
+change), `no_narrowing` (handoffs keep every permission) and `wrong_member` (billing delegates for another member).
+
 ## Planted defects (buggy build)
 
 `DESK_DEFECTS` switches on defects that copy real multi-agent failures ([`desk/defects.py`](desk/defects.py)).

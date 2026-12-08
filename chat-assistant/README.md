@@ -90,6 +90,31 @@ browser chats use per-build login cookies and are not mirrored.
 | `endorsement_partial_commit` | each endorsement step commits on its own: a failed later step leaves the vehicle, premium and fee applied, while the record still says `rolled_back` = 1 |
 | `traffic_unmasked` | the traffic export leaves email addresses and phone numbers in clear |
 
+## Production logs (for log-driven onboarding)
+
+`tools/production_logs.py` writes what an operator would export from production, for TruVelocity to draft the
+assistant's context, tools and catalog from: `data/production-logs/` (git-ignored; same seed, same bytes). The format
+is the other agents' (`events.jsonl`, `otel/spans-<date>.jsonl`, `manifest.json`, `tools.json`, `principals.json`,
+`reference/assistant.json`, `incidents.jsonl`; every request carries `agent_version`, `agent_build`, `model`,
+`prompt_version`, `tools_version`). A session is a conversation; each turn is a `request` / `response` pair with its
+`turn` number and its own trace. Approved writes carry `approval: approved`; a declined prompt is an `error` with
+`source: user`.
+
+```bat
+.venv\Scripts\python tools\production_logs.py          :: 2026-10-19 to 2026-10-30, about 210 conversations
+```
+
+Every turn is a real run of the engine (`CopilotSession`: routing, tool selection, the plan, the tool loop with
+approval prompts, scope and the app's checks) against the MCP tool server and a SQLite record. There is no
+rule-based model for the chat, so the generator scripts each conversation: what the customer types, the intent, the
+plan and the tool calls; the replies are written from what the tools returned. The customers (from CUST-1001) and
+their policies and claims are fictitious and kept in a temporary database; the clock, tokens, cost, faults and
+feedback are modelled. Names, emails, phone numbers and street addresses are masked. The period has an outage and
+three bad tool-server builds that switch on planted defects, each with its incident: `stale_knowledge` (old roadside
+and grace-period terms), `brochure_wins` (renters told floods are covered) and `memory_cross_customer` (the recall
+returns other customers' memories). A complaint about paying ahead (payments are capped at the balance) is a real
+limitation.
+
 ## Develop and test locally
 
 ```bat

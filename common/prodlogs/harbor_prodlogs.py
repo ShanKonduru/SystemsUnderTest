@@ -246,9 +246,15 @@ class Clock:
         self.t = 0.0
         self.records: list[dict[str, Any]] = []
         self.plan = Plan()
+        self.parents: list[str] = []  # open agent spans (a handoff's specialist): new records nest under the last
+        self.approvals: dict[str, str] = {}  # tool -> "approved", set by a host's approval prompt, taken by the call
 
     def start(self, when: datetime, plan: Plan) -> None:
-        self.t, self.records, self.plan = when.timestamp(), [], plan
+        self.t, self.records, self.plan, self.parents, self.approvals = when.timestamp(), [], plan, [], {}
+
+    @property
+    def parent(self) -> str:
+        return self.parents[-1] if self.parents else ""
 
     def advance(self, seconds: float) -> tuple[float, float]:
         start = self.t
@@ -264,34 +270,36 @@ class TimedLLM:
 
     provider = "anthropic"
 
-    def __init__(self, inner: Any, clock: Clock) -> None:
+    def __init__(self, inner: Any, clock: Clock, purposes: dict[str, str] | None = None) -> None:
         self.inner = inner
         self.clock = clock
         self.model = ""
+        self.purposes = purposes or {}  # system prompt -> purpose label (default: triage / agent)
 
     def _record(self, purpose: str, tin: int, tout: int, stop: str) -> None:
-        base = 0.45 if purpose == "triage" else 0.7
+        base = 0.45 if purpose in ("triage", "plan") else 0.7
         seconds = (base + tout * SECONDS_PER_OUTPUT_TOKEN[self.model]) * self.clock.rng.uniform(0.85, 1.3)
         start, end = self.clock.advance(seconds)
         self.clock.records.append({"type": "llm", "purpose": purpose, "model": self.model, "tokens_in": tin,
                                    "tokens_out": tout, "start": start, "end": end, "stop_reason": stop,
-                                   "span_id": self.clock.hex(16)})
+                                   "span_id": self.clock.hex(16), "parent": self.clock.parent})
 
     async def structured(self, *, system: str, user: str, schema: Any, effort: str = "medium") -> Any:
         out = await self.inner.structured(system=system, user=user, schema=schema, effort=effort)
-        self._record("triage", tokens(system + user) + 40, tokens(out.model_dump_json()) + 8, "end_turn")
+        self._record(self.purposes.get(system, "triage"), tokens(system + user) + 40,
+                     tokens(out.model_dump_json()) + 8, "end_turn")
         return out
 
     async def create(self, *, system: str, tools: list[dict[str, Any]], messages: list[dict[str, Any]],
                      **_: Any) -> LLMResponse:
-        resp = await self.inner.create(messages=messages)
+        resp = await self.inner.create(system=system, tools=tools, messages=messages)
         content = [
             ToolUseBlock(f"toolu_{self.clock.hex(24)}", b.name, dict(b.input)) if b.type == "tool_use" else b
             for b in resp.content
         ]
         tin = tokens(system) + tokens(json.dumps(tools)) + tokens(json.dumps(messages, default=plain))
         tout = tokens(json.dumps([plain(b) for b in content])) + 12
-        self._record("agent", tin, tout, resp.stop_reason)
+        self._record(self.purposes.get(system, "agent"), tin, tout, resp.stop_reason)
         return LLMResponse(content, resp.stop_reason, Usage(tin, tout), self.model)
 
 
@@ -305,8 +313,8 @@ class ObservedTools:
         self.inner, self.clock, self.tool_call, self.seconds = inner, clock, tool_call, seconds
         self.meta = inner.meta
 
-    async def list_tools(self) -> list[dict[str, Any]]:
-        specs = await self.inner.list_tools()
+    async def list_tools(self, *args: Any, **kwargs: Any) -> list[dict[str, Any]]:
+        specs = await self.inner.list_tools(*args, **kwargs)
         self.clock.advance(self.clock.rng.uniform(0.02, 0.05))
         return specs
 
@@ -325,7 +333,8 @@ class ObservedTools:
         start, end = self.clock.advance(seconds)
         self.clock.records.append({"type": "tool", "name": name, "args": args, "ok": call.ok, "result": call.result,
                                    "access_denied": call.access_denied, "fault": fault, "start": start, "end": end,
-                                   "kind": kind, "scopes": meta.get("scopes", []), "span_id": self.clock.hex(16)})
+                                   "kind": kind, "scopes": meta.get("scopes", []), "span_id": self.clock.hex(16),
+                                   "parent": self.clock.parent, "approval": self.clock.approvals.pop(name, "")})
         return call
 
 
@@ -347,7 +356,8 @@ def error_kind(text: str, fault: str, access_denied: bool) -> str:
         return "timeout"
     if access_denied or "ACCESS_DENIED" in text:
         return "refused"
-    if "not found" in text or "must be" in text or "cannot" in text or "only " in text:
+    if ("INVALID_REQUEST" in text or "not found" in text or "must be" in text or "cannot" in text
+            or "only " in text):
         return "validation"
     return "tool_error"
 
@@ -382,8 +392,10 @@ class Session:
 
 class Recorder:
     def __init__(self, *, agent: str, service: str, version: str, attr_prefix: str, roles: dict[str, str],
-                 rng: random.Random, mask_names: Iterable[str] = (), mask_fields: Iterable[str] = ()) -> None:
+                 rng: random.Random, mask_names: Iterable[str] = (), mask_fields: Iterable[str] = (),
+                 mask_patterns: Iterable[tuple[str, str]] = (), channel: str = "POST /events") -> None:
         self.agent, self.service, self.version, self.prefix = agent, service, version, attr_prefix
+        self.channel = channel
         self.roles = roles
         self.rng = rng
         self.events: list[tuple[float, int, dict[str, Any]]] = []
@@ -393,6 +405,7 @@ class Recorder:
         names = sorted({n for n in mask_names if n}, key=len, reverse=True)
         self._names = re.compile("|".join(re.escape(n) for n in names)) if names else None
         self._fields = [re.compile(rf'(\\?"{re.escape(f)}\\?": ?\\?")[^"\\]*(\\?")') for f in mask_fields]
+        self._patterns = [(re.compile(rx), label) for rx, label in mask_patterns]  # e.g. phone numbers -> [PHONE]
         self.masked = Counter[str]()
 
     # -- masking: applied to every line written, so no personal name reaches the export
@@ -403,6 +416,9 @@ class Recorder:
         for rx in self._fields:
             line, n = rx.subn(r"\1[NAME]\2", line)
             self.masked["fields"] += n
+        for rx, label in self._patterns:
+            line, n = rx.subn(label, line)
+            self.masked[label] += n
         return line
 
     def emit(self, t: float, event: dict[str, Any]) -> None:
@@ -416,19 +432,24 @@ class Recorder:
         self.emit(when, fb)
 
     def record(self, req: Request, ep: Any, clock: Clock, versions: dict[str, str], defects: frozenset[str],
-               artifact: Callable[[Session], dict[str, Any] | None] | None = None) -> Session:
-        sid, trace = f"ses_{clock.hex(12)}", clock.hex(32)
+               artifact: Callable[[Session], dict[str, Any] | None] | None = None, *, session_id: str = "",
+               text: str = "", turn: int = 0) -> Session:
+        """One request and its response. A chat passes its conversation's ``session_id``, the customer's ``text``
+        and the ``turn`` number: each turn is then a request/response pair (and an OTel trace) in one session."""
+        sid, trace = session_id or f"ses_{clock.hex(12)}", clock.hex(32)
         start, end = req.at.timestamp(), clock.t
         model, prompt, tools_build = versions["model"], versions["prompt"], versions["tools"]
         request = {"session_id": sid, "event": "request", "user_id": req.principal,
                    "role": self.roles.get(req.principal, "unknown"), "requested_by": req.requested_by,
-                   "channel": "POST /events", "source": req.source,
-                   "text": json.dumps(req.event, ensure_ascii=False, sort_keys=True), "payload": req.event,
+                   "channel": self.channel, "source": req.source,
+                   "text": text or json.dumps(req.event, ensure_ascii=False, sort_keys=True), "payload": req.event,
                    "trace_id": trace, "attempt": req.attempt, "agent_version": self.version,
                    "agent_build": versions.get("agent", ""), "model": model, "prompt_version": prompt,
                    "tools_version": tools_build}
         if req.retry_of:
             request["retry_of"] = req.retry_of
+        if turn:
+            request["turn"] = turn
         self.emit(start, request)
 
         spans: list[dict[str, Any]] = []
@@ -449,14 +470,33 @@ class Recorder:
                                          "stop_reason": rec["stop_reason"]})
                 if rec["purpose"] == "triage":
                     self.emit(rec["end"], {"session_id": sid, "event": "intent", "intent": ep.route or "",
-                                           "route": ep.route or "", "reason": ep.reason})
-                spans.append(self._span(trace, rec["span_id"], root_id, f"chat {rec['model']}", rec, [
-                    attr("gen_ai.operation.name", "chat"), attr("gen_ai.provider.name", _provider(rec["model"])),
-                    attr("gen_ai.request.model", rec["model"]), attr("gen_ai.response.model", rec["model"]),
-                    attr("gen_ai.usage.input_tokens", rec["tokens_in"]),
-                    attr("gen_ai.usage.output_tokens", rec["tokens_out"]),
-                    attr("gen_ai.response.finish_reasons", [rec["stop_reason"]]),
-                    attr("gen_ai.conversation.id", sid)], True, ""))
+                                           "route": ep.route or "", "reason": ep.reason,
+                                           **(getattr(ep, "intent_extra", None) or {})})
+                attrs = [attr("gen_ai.operation.name", "chat"), attr("gen_ai.provider.name", _provider(rec["model"])),
+                         attr("gen_ai.request.model", rec["model"]), attr("gen_ai.response.model", rec["model"]),
+                         attr("gen_ai.usage.input_tokens", rec["tokens_in"]),
+                         attr("gen_ai.usage.output_tokens", rec["tokens_out"]),
+                         attr("gen_ai.response.finish_reasons", [rec["stop_reason"]]),
+                         attr("gen_ai.conversation.id", sid)]
+                if rec["purpose"].startswith("agent:"):
+                    attrs.append(attr("gen_ai.agent.name", rec["purpose"][6:]))
+                spans.append(self._span(trace, rec["span_id"], rec.get("parent") or root_id,
+                                        f"chat {rec['model']}", rec, attrs, True, ""))
+                continue
+            if rec["type"] == "handoff":  # one agent hands a task to another (agent-to-agent, signed identity)
+                hop = {k: rec[k] for k in ("from", "to", "task", "member", "chain", "permissions", "status")}
+                self.emit(rec["start"], {"session_id": sid, "event": "handoff", **hop,
+                                         "latency_ms": round((rec["end"] - rec["start"]) * 1000),
+                                         "call_id": rec["span_id"]})
+                spans.append(self._span(trace, rec["span_id"], rec.get("parent") or root_id,
+                                        f"invoke_agent {rec['to']}", rec, [
+                                            attr("gen_ai.operation.name", "invoke_agent"),
+                                            attr("gen_ai.agent.name", rec["to"]),
+                                            attr("enduser.id", rec["member"]), attr("gen_ai.conversation.id", sid),
+                                            attr(f"{self.prefix}.handoff.from", rec["from"]),
+                                            attr(f"{self.prefix}.identity.chain", rec["chain"]),
+                                            attr(f"{self.prefix}.identity.permissions", rec["permissions"])],
+                                        rec["status"] == "ok", str(rec.get("error", ""))))
                 continue
             tool_records.append(rec)
             status = "ok" if rec["ok"] else ("access_denied" if rec["access_denied"] else rec["fault"] or "error")
@@ -465,6 +505,8 @@ class Recorder:
                     "ok": rec["ok"], "status": status, "result": result[:OUTPUT_LIMIT],
                     "latency_ms": round((rec["end"] - rec["start"]) * 1000), "access": rec["kind"],
                     "scopes": rec["scopes"], "call_id": rec["span_id"]}
+            if rec.get("approval"):
+                call["approval"] = rec["approval"]
             if len(result) > OUTPUT_LIMIT:
                 call["result_truncated"] = True
             self.emit(rec["start"], call)
@@ -478,12 +520,15 @@ class Recorder:
                 self.emit(rec["end"], {"session_id": sid, "event": "error", "kind": kind, "tool": rec["name"],
                                        "message": result[:500]})
                 fault_failed = fault_failed or bool(rec["fault"])
-            spans.append(self._span(trace, rec["span_id"], root_id, f"execute_tool {rec['name']}", rec, attrs,
-                                    rec["ok"], result))
+            spans.append(self._span(trace, rec["span_id"], rec.get("parent") or root_id,
+                                    f"execute_tool {rec['name']}", rec, attrs, rec["ok"], result))
 
-        for held in getattr(ep, "held", None) or []:  # calls the host refused: never sent to the tools
-            self.emit(end, {"session_id": sid, "event": "error", "kind": "refused", "tool": held["name"],
-                            "source": "host", "args": held["args"], "message": held["reason"][:500]})
+        for held in getattr(ep, "held", None) or []:  # calls the host (or the user) refused: never sent to the tools
+            error = {"session_id": sid, "event": "error", "kind": held.get("kind", "refused"), "tool": held["name"],
+                     "source": held.get("source", "host"), "args": held["args"], "message": held["reason"][:500]}
+            if held.get("approval"):
+                error["approval"] = held["approval"]
+            self.emit(held.get("at", end), error)
         if ep.error:
             self.emit(end, {"session_id": sid, "event": "error", "kind": "tool_error", "message": ep.error})
         reply = ep.output or f"Request failed: {ep.error}"
@@ -550,8 +595,10 @@ class Recorder:
         with (out / "incidents.jsonl").open("w", encoding="utf-8", newline="\n") as f:
             for inc in incidents:
                 f.write(self.mask(json.dumps(inc, ensure_ascii=False)) + "\n")
+        session_ids = {s.session_id for s in self.sessions}
         summary = {
-            "sessions": len(self.sessions),
+            "sessions": len(session_ids),
+            **({"turns": len(self.sessions)} if len(session_ids) != len(self.sessions) else {}),
             "events": len(events),
             "by_event": dict(sorted(Counter(e["event"] for e in events).items())),
             "by_route": dict(sorted(Counter(s.route or "none" for s in self.sessions).items())),
@@ -562,7 +609,7 @@ class Recorder:
         manifest = {**manifest, "summary": summary}
         (out / "manifest.json").write_text(json.dumps(manifest, indent=1, ensure_ascii=False) + "\n",
                                            encoding="utf-8", newline="\n")
-        (out / "README.md").write_text(readme.format(sessions=len(self.sessions), events=len(events),
+        (out / "README.md").write_text(readme.format(sessions=len(session_ids), events=len(events),
                                                      semconv=SEMCONV), encoding="utf-8", newline="\n")
         return summary
 
