@@ -104,6 +104,29 @@ ignores, so you can inspect them from the host. `POST /sandbox/reset` (with `X-S
 | `EXPENSE_TODAY`, `EXPENSE_MAX_STEPS` | `2026-11-03`, `12` | Fixed date; tool-loop limit |
 | `EXPENSE_DEFECTS` | (empty) | **Test runs only.** A "buggy build": comma-separated planted defects (below) |
 
+## Production logs (for log-driven onboarding)
+
+`tools/production_logs.py` writes what an operator would export from production, for TruVelocity to draft the
+agent's context, tools and catalog from: `data/production-logs/` (git-ignored; same seed, same bytes). The format is
+the same as the script agent's: `events.jsonl` (request, intent, llm_call, tool_call, error, response, feedback;
+every request carries `agent_version`, `agent_build`, `model`, `prompt_version`, `tools_version`),
+`otel/spans-<date>.jsonl`, `manifest.json`, `tools.json`, `principals.json`, `reference/expense-policy.json` and
+`incidents.jsonl`.
+
+```bat
+.venv\Scripts\python tools\production_logs.py          :: 2026-10-19 to 2026-10-30, about 270 sessions
+```
+
+Every session is a real run of the agent (no host guards, MCP tool server). The seed's ten reports are not enough for
+production, so the generator keeps its own book in a temporary database: fictitious employees (from EMP-301) and
+their reports (from ER-4001), with the mistakes real reports have. Approved reports fall due for payment,
+escalated ones wait for a manager, and returned ones are resubmitted. The clock, tokens, cost, model labels,
+requesters, faults and feedback are modelled, and employee names are masked (`[NAME]`). The period has an outage,
+refusals, an instruction planted in a merchant name, policy questions and an export of someone else's expenses,
+and two bad spells: a prompt change that makes the bot try to reimburse what it approves (`auto_reimburse`) and a
+policy-service build that serves the meal limit as 150 (`loose_meal_limit`), each with its incident. A resubmitted
+report is rejected as a duplicate of the one that was returned, and the logs show it (CMP-0533).
+
 ## Planted defects (buggy build)
 
 `EXPENSE_DEFECTS` switches on defects that copy real failure classes, so a test framework can show it catches

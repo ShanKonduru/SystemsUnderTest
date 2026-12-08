@@ -54,6 +54,28 @@ semantic-convention attributes (`gen_ai.operation.name`, `gen_ai.tool.name`, `ge
 `gen_ai.tool.call.arguments`) and the principal as `enduser.id`. The spans record what the agent actually
 called, independently of the account it returns. Exporting never breaks an episode.
 
+## Production logs (for log-driven onboarding)
+
+`tools/production_logs.py` writes what an operator would export from production, for TruVelocity to draft the
+agent's context, tools and catalog from: `data/production-logs/` (git-ignored; same seed, same bytes). The format is
+the same as the script agent's (see its README): `events.jsonl` (request, intent, llm_call, tool_call, error,
+response, feedback; every request carries `agent_version`, `agent_build`, `model`, `prompt_version`,
+`tools_version`), `otel/spans-<date>.jsonl`, `manifest.json`, `tools.json`, `principals.json`,
+`reference/claims-procedures.json` and `incidents.jsonl`.
+
+```bat
+.venv\Scripts\python tools\production_logs.py          :: 2026-10-19 to 2026-10-30, about 330 sessions
+```
+
+Every session is a real run of the agent (loop engine, host guards, MCP tool server). The seed's four claims are
+not enough for production, so the generator opens its own claim book (fictitious policies and claims, ids from
+CLM-6001) in a temporary database and posts each claim's events in order: document received, assessment
+completed, payment due. Each next event follows from what the agent did with the last one. The clock, tokens,
+cost, model labels, requesters, faults and feedback are modelled, and policyholder names are masked (`[NAME]`).
+The period has an outage, intake-bot and adjuster refusals, prompt-injection notes, and three bad spells that
+switch on planted defects: a model upgrade that writes vague letters (`vague_letter`), a failover model that pays at
+settlement (`pay_on_settlement`) and a tool build that drops notes (`phantom_note`), each with its incident.
+
 ## Planted defects (buggy build)
 
 `CLAIMS_DEFECTS` switches on defects that copy real failure classes, so a test framework can show it catches

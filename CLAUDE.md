@@ -208,6 +208,14 @@ Hence:
   texts (filed as GitHub issues labelled `rca-lab`); `selfcheck.py` proves each key entry against the tagged
   history in a temporary worktree.
 
+**Production logs.** `scriptgen-agent`, `claims-agent` and `expense-agent` each have `tools/production_logs.py`,
+which runs the real agent over a simulated production period (rule-based model, modelled clock, tokens, faults
+and bad deploys that switch on planted defects) and writes what TruVelocity's log-driven onboarding reads to the
+git-ignored `<app>/data/production-logs/`: `events.jsonl`, `otel/`, `manifest.json`, `tools.json`,
+`principals.json`, `reference/`, `incidents.jsonl`. The shared part is `common/prodlogs/harbor_prodlogs.py` (not a
+package; the generators add it to `sys.path`). Output is byte-for-byte reproducible per seed; each app's
+`tests/test_production_logs.py` checks that, and the format.
+
 **Planted defects.** `CLAIMS_DEFECTS` / `EXPENSE_DEFECTS` / `SCRIPTGEN_DEFECTS` / `DESK_DEFECTS` / `LAB_DEFECTS` / `POLICYDESK_DEFECTS` / `PHARMACY_DEFECTS` / `WORKBENCH_DEFECTS` / `CERTDESK_DEFECTS` / `FLEETDESK_DEFECTS` (comma-separated; see `defects.py` in each app, `app/Defects.cs` in policy-desk, `src/core/defects.js` in claims-workbench, `app/domain.hpp` in certificate-desk, `Core/Defects.cs` in fleet-desk) switch on
 deliberate bugs so TruAssure can prove it catches them (billing-service is the exception, see above). Unknown names are errors. They must stay off by default
 and keep doing exactly what their READMEs describe. The chat assistant also has two known bugs pinned as strict
