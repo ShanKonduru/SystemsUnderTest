@@ -2,6 +2,17 @@
 
 RefOx is fictitious and not a medical device.
 
+## 1.1.0
+
+Planned change (docs/04 section 8).
+
+- SE-03: low-SpO2 default limit is now 88 % (was 90 %). The user can set it within 85-95 %
+  (`AlarmManager.set_low_spo2_limit`), and values outside that range are rejected.
+- SE-03: new medium-priority `PROBE_OFF` technical alarm, raised after the probe has been off for 2 s
+  and ended when it is back on. It does not raise a low-SpO2 alarm.
+- SE-02: measurements carry `probe_off` (the photodiode sees ambient light only).
+- (c) Flutter SOUP upgrade: not applicable to this Python slice; there is no app code yet.
+
 ## 1.0.0
 
 - SE-01: seeded PPG simulator with versioned scenario files (schema `refox.scenario/1`), reference set

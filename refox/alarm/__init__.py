@@ -2,9 +2,10 @@
 
 from refox.alarm.manager import (
     LOW_SPO2_DEFAULT_LIMIT,
+    LOW_SPO2_LIMIT_RANGE,
     Alarm,
     AlarmManager,
     Priority,
 )
 
-__all__ = ["Alarm", "AlarmManager", "LOW_SPO2_DEFAULT_LIMIT", "Priority"]
+__all__ = ["Alarm", "AlarmManager", "LOW_SPO2_DEFAULT_LIMIT", "LOW_SPO2_LIMIT_RANGE", "Priority"]

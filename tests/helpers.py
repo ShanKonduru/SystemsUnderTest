@@ -3,10 +3,10 @@ from __future__ import annotations
 from refox.sigproc import Measurement, Status
 
 
-def m(t: float, spo2: float | None, sqi: float = 0.99) -> Measurement:
+def m(t: float, spo2: float | None, sqi: float = 0.99, probe_off: bool = False) -> Measurement:
     """A measurement as SE-02 would emit it, for driving SE-03 directly."""
     status = Status.OK if spo2 is not None else Status.SIGNAL_INADEQUATE
-    return Measurement(t, spo2, None if spo2 is None else 75.0, sqi, 2.0, status)
+    return Measurement(t, spo2, None if spo2 is None else 75.0, sqi, 2.0, status, probe_off)
 
 
 def first_time(scenario, predicate, step: float = 0.01) -> float:

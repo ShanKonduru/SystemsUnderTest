@@ -1,7 +1,8 @@
 """SpO2 / pulse-rate calculation and signal-quality suppression.
 
 Written as firmware logic would be: fixed configuration constants, ring buffers, one measurement per
-second, no allocation-heavy libraries. Requirements implemented here: SW-SIG-03 (accuracy) and
+second, no allocation-heavy libraries. Since 1.1.0 a measurement also says whether the probe is off
+(photodiode sees ambient light only), which drives SE-03's probe-off alarm. Requirements implemented here: SW-SIG-03 (accuracy) and
 SW-SIG-09 (SQI < 0.4 for > 10 s -> "signal inadequate", no value displayed).
 """
 
@@ -40,6 +41,7 @@ class Measurement:
     sqi: float                  # 0..1
     pi: float | None            # perfusion index, %
     status: Status
+    probe_off: bool = False     # 1.1.0: no tissue in the probe
 
 
 def _smooth(xs: list[float], n: int) -> list[float]:
@@ -86,7 +88,8 @@ class SignalProcessor:
         ir = list(self._ir)[-n_spo2:]
         dc_red, dc_ir = _mean(red), _mean(ir)
 
-        if dc_ir < PROBE_DC_MIN or dc_red < PROBE_DC_MIN:
+        probe_off = dc_ir < PROBE_DC_MIN or dc_red < PROBE_DC_MIN
+        if probe_off:
             sqi, spo2, pi = 0.0, None, None
         else:
             # normalised, smoothed AC components (sign flipped: absorbance rises in systole)
@@ -114,7 +117,7 @@ class SignalProcessor:
         else:
             self._poor_s = 0.0
         if self._poor_s > SUPPRESS_AFTER_S or spo2 is None:
-            return Measurement(t, None, None, round(sqi, 3), None, Status.SIGNAL_INADEQUATE)
+            return Measurement(t, None, None, round(sqi, 3), None, Status.SIGNAL_INADEQUATE, probe_off)
         return Measurement(
             t,
             round(spo2, 1),

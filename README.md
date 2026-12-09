@@ -13,7 +13,7 @@ Python modules here are written the way that firmware logic would be.
 |---|---|---|
 | SE-01 sensor front-end (simulated) | `refox/sim/` | Deterministic, seeded red/IR PPG from versioned scenario files: SpO2 ramps, pulse rate, perfusion, motion artefact, probe off |
 | SE-02 signal processing | `refox/sigproc/` | SpO2 (ratio of ratios, `110 - 25 R`), pulse rate (beat detection), perfusion index, signal-quality index (SQI), suppression (SW-SIG-09) |
-| SE-03 alarm manager | `refox/alarm/` | Low-SpO2 high-priority alarm (SYS-07, SW-ALM-02), two-step silence with 2-min reactivation (USE-02) |
+| SE-03 alarm manager | `refox/alarm/` | Low-SpO2 high-priority alarm (SYS-07, SW-ALM-02; default limit 88 %, configurable 85-95 % since 1.1.0), medium-priority probe-off alarm (1.1.0), two-step silence with 2-min reactivation (USE-02) |
 | SE-04 companion app (model) | `refox/app/` | The app's "data stale" / "disconnected" banner logic (SW-APP-05) |
 
 `refox/device.py` wires SE-01 → SE-02 → SE-03, one measurement per second.
@@ -41,12 +41,17 @@ pytest's JUnit `classname` is the module path and `name` is the test function, s
 |---|---|---|
 | `tests.test_accuracy::test_arms_over_scenario_set` | SW-SIG-03: Arms <= 3 % over 70-100 % on reference set RSS-1.0.0 | TC-SIG-03 |
 | `tests.test_accuracy::test_perfusion_index_range` | PI reported within 20 % of the scenario's | — |
-| `tests.test_alarm::test_low_spo2_alarm_within_10s` | SYS-07 / SW-ALM-02: SpO2 driven to 85 % (limit 90 %), high-priority alarm signal <= 10 s after the true crossing | TC-SYS-07 |
+| `tests.test_alarm::test_low_spo2_alarm_within_10s` | SYS-07 / SW-ALM-02: SpO2 driven to 85 % (default limit: 90 % in 1.0.0, 88 % from 1.1.0), high-priority alarm signal <= 10 s after the true crossing | TC-SYS-07 |
 | `tests.test_alarm::test_alarm_at_exact_5s_condition_boundary` | SYS-07: SpO2 at the limit for exactly 5 s raises the alarm | TC-ALM-02 (boundary) |
 | `tests.test_alarm::test_no_alarm_for_4s_below_limit` | SYS-07: 4 s below the limit does not alarm | — |
 | `tests.test_alarm::test_no_low_spo2_alarm_on_suppressed_values` | Suppressed values do not drive the alarm | — |
 | `tests.test_alarm::test_silence_requires_two_steps` | USE-02: one press does nothing; press + confirm silences for 2 min | TC-USE-02 |
 | `tests.test_alarm::test_confirm_without_press_does_not_silence` | USE-02 negative | — |
+| `tests.test_alarm::test_low_spo2_default_limit_is_88` | 1.1.0: default limit 88 % | — |
+| `tests.test_alarm::test_low_spo2_limit_configurable_85_to_95` | 1.1.0: alarm follows a limit set within 85-95 % | — |
+| `tests.test_alarm::test_low_spo2_limit_outside_range_rejected` | 1.1.0: limits outside 85-95 % refused | — |
+| `tests.test_alarm::test_probe_off_medium_priority_alarm` | 1.1.0: probe off → medium-priority PROBE_OFF, no low-SpO2 alarm | — |
+| `tests.test_alarm::test_no_probe_off_alarm_on_motion` | 1.1.0: motion is not probe-off | — |
 | `tests.test_suppression::test_suppression_on_poor_signal` | SW-SIG-09: 12 s of motion (SQI < 0.4) → "signal inadequate", no value | TC-SIG-09 |
 | `tests.test_suppression::test_no_suppression_within_10s_of_poor_signal` | SW-SIG-09: 8 s of motion is not suppressed | — |
 | `tests.test_suppression::test_signal_loss_reports_inadequate_and_no_value` | Probe off → no value | — |
@@ -94,4 +99,4 @@ post as a **dry run only**; it posts nowhere.
 | Tag | Scope |
 |---|---|
 | `1.0.0` | SE-01 simulator, SE-02 SpO2/PR/SQI/suppression, SE-03 low-SpO2 alarm (default limit 90 %) and two-step silence, SE-04 staleness model |
-| `1.1.0` | Planned change per docs/04 §8 (low-SpO2 default 88 %, configurable 85-95 %; medium-priority "probe off" alarm) |
+| `1.1.0` | Planned change per docs/04 §8: low-SpO2 default 88 %, configurable 85-95 %; medium-priority "probe off" alarm. See CHANGELOG.md |
