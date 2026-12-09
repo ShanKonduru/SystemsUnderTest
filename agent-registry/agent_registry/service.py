@@ -49,7 +49,8 @@ def create_app(settings: Settings | None = None, transport: httpx.AsyncBaseTrans
     settings = settings or Settings()
     catalog = Catalog(settings.agents)
     prices = Prices.load(settings.prices_file) if settings.prices_file else None
-    identity = Identity("harbor-agent-registry", "agent-registry", __version__, "agent-registry",
+    # no agent name on the resource: each gateway span names the agent it forwarded to (gen_ai.agent.name)
+    identity = Identity("harbor-agent-registry", "", __version__, "agent-registry",
                         settings.environment)
     state: dict[str, Any] = {}
 

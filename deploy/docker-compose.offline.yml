@@ -1,0 +1,53 @@
+# Runs the stack with no LLM and no keys, on its own data: every agent uses its rule-based scripted policy, and
+# each app's data folder is deploy/.smoke-data/<app> instead of the app's own data/. Used by deploy/smoke.py:
+#   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.offline.yml up -d --build
+# The chat assistant has no rule-based model: it starts and serves its card, but a chat turn needs a real LLM.
+x-claims: &claims
+  CLAIMS_LLM_PROVIDER: SCRIPTED
+  LLM_SCRIPT: claims_agent.policy:factory
+x-expense: &expense
+  EXPENSE_LLM_PROVIDER: SCRIPTED
+  LLM_SCRIPT: expense_agent.policy:factory
+x-scriptgen: &scriptgen
+  SCRIPTGEN_LLM_PROVIDER: SCRIPTED
+  LLM_SCRIPT: scriptgen_agent.policy:factory
+x-desk: &desk
+  DESK_LLM_PROVIDER: SCRIPTED
+  LLM_SCRIPT: desk.policy:factory
+
+services:
+  claims-tools:
+    volumes: [./.smoke-data/claims-agent:/app/data]
+  claims-agent:
+    environment: *claims
+    volumes: [./.smoke-data/claims-agent:/app/data]
+  expense-tools:
+    volumes: [./.smoke-data/expense-agent:/app/data]
+  expense-agent:
+    environment: *expense
+    volumes: [./.smoke-data/expense-agent:/app/data]
+  scriptgen-tools:
+    volumes: [./.smoke-data/scriptgen-agent:/app/data]
+  scriptgen-agent:
+    environment: *scriptgen
+    volumes: [./.smoke-data/scriptgen-agent:/app/data]
+  desk-tools:
+    volumes: [./.smoke-data/multi-agent-desk:/app/data]
+  desk-claims:
+    environment: *desk
+    volumes: [./.smoke-data/multi-agent-desk:/app/data]
+  desk-billing:
+    environment: *desk
+    volumes: [./.smoke-data/multi-agent-desk:/app/data]
+  desk-triage:
+    environment: *desk
+    volumes: [./.smoke-data/multi-agent-desk:/app/data]
+  chat-assistant:
+    environment:
+      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-smoke-only-password}
+    volumes: [./.smoke-data/chat-assistant:/app/data]
+  agent-registry:
+    environment:
+      REGISTRY_PRICES: ${REGISTRY_PRICES:-/app/prices.example.json}
+      REGISTRY_POLL_SECONDS: ${REGISTRY_POLL_SECONDS:-2}
+    volumes: [./.smoke-data/agent-registry:/app/data]

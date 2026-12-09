@@ -87,6 +87,19 @@ jobs:
           docker compose -f deploy/docker-compose.yml config --quiet
           docker compose -f deploy/docker-compose.observed.yml config --quiet
 
+  deploy-smoke:
+    name: whole-stack smoke (agents + registry + OTel collector, offline)
+    needs: [sut-agent-registry]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
+        with:
+          python-version: "3.12"
+      - name: build, start, check, stop
+        run: python deploy/smoke.py --wait 300
+
   sut-chat-assistant:
     name: chat assistant
     runs-on: ubuntu-latest
@@ -601,7 +614,7 @@ jobs:
   # Tags: sha-<commit> (what TruAssure pins) and latest.
   publish-images:
     name: publish images
-    needs: [sut-llm-factory, sut-agent-registry-lib, sut-agent-registry, sut-chat-assistant, sut-claims-agent, sut-expense-agent, sut-scriptgen-agent, sut-multi-agent-desk, sut-automation-lab, sut-billing-service, sut-policy-desk, sut-pharmacy-assist, sut-pharmacy-assist-client, sut-claims-workbench, sut-certificate-desk, sut-fleet-desk]
+    needs: [sut-llm-factory, sut-agent-registry-lib, sut-agent-registry, deploy-smoke, sut-chat-assistant, sut-claims-agent, sut-expense-agent, sut-scriptgen-agent, sut-multi-agent-desk, sut-automation-lab, sut-billing-service, sut-policy-desk, sut-pharmacy-assist, sut-pharmacy-assist-client, sut-claims-workbench, sut-certificate-desk, sut-fleet-desk]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

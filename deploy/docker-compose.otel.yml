@@ -1,0 +1,25 @@
+# Adds an OpenTelemetry Collector that turns the agents' spans into Prometheus metrics (deploy/otel/collector.yaml).
+#   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.otel.yml up -d --build
+#   curl http://127.0.0.1:8889/metrics        # harbor_agent_calls_total, harbor_gen_ai_input_tokens_total, ...
+# The gateway and claims-agent keep writing their span files as well; this only adds an OTLP endpoint.
+services:
+  otel-collector:
+    # GHCR copy of the official image (Docker Hub is not always reachable); override with OTEL_COLLECTOR_IMAGE
+    image: ${OTEL_COLLECTOR_IMAGE:-ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib:0.130.0}
+    command: ["--config=/etc/otelcol/collector.yaml"]
+    volumes:
+      - ./otel/collector.yaml:/etc/otelcol/collector.yaml:ro
+    ports:
+      - "127.0.0.1:${OTEL_HTTP_PORT:-4318}:4318"          # OTLP/HTTP, for agents run outside the stack
+      - "127.0.0.1:${OTEL_PROMETHEUS_PORT:-8889}:8889"    # Prometheus scrape endpoint
+    restart: unless-stopped
+
+  agent-registry:
+    environment:
+      REGISTRY_OTEL_ENDPOINT: ${REGISTRY_OTEL_ENDPOINT:-http://otel-collector:4318/v1/traces}
+    depends_on: [otel-collector]
+
+  claims-agent:
+    environment:
+      CLAIMS_OTEL_ENDPOINT: ${CLAIMS_OTEL_ENDPOINT:-http://otel-collector:4318/v1/traces}
+    depends_on: [otel-collector]

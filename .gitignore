@@ -229,3 +229,6 @@ rca-lab/private/
 # Results of rca-lab/security_audit.py, and the run baseline and scores of reset.py / score.py
 rca-lab/audit-reports/
 rca-lab/runs/
+
+# deploy/smoke.py: the offline stack's data
+deploy/.smoke-data/

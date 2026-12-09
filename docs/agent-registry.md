@@ -52,7 +52,39 @@ facts travel in one card extension, `capabilities.extensions[0]`, with URI
          on the websocket. Only its HTTP MCP server takes the single-writer lock (stdio tools run per session).
 4. [x] `agent-registry/` service, Dockerfile, compose, CI job `sut-agent-registry`, published image
        `harbor-agent-registry`
-5. [~] `deploy/docker-compose.yml` and `deploy/docker-compose.observed.yml` (CI checks both resolve); a live
-       whole-stack smoke test (bring the stack up offline, call every agent through the gateway) is still to do,
-       as is the optional OTel Collector with spanmetrics
+5. [x] `deploy/docker-compose.yml` and `deploy/docker-compose.observed.yml` (CI checks both resolve), the OTel
+       Collector overlay `deploy/docker-compose.otel.yml`, the offline overlay `deploy/docker-compose.offline.yml`,
+       and the whole-stack smoke test `deploy/smoke.py` (CI job `deploy-smoke`, gates the published images)
 6. [x] README / CLAUDE.md
+
+## Spans to metrics (OpenTelemetry Collector)
+
+`docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.otel.yml up -d --build` adds a collector
+(`deploy/otel/collector.yaml`, contrib image 0.130.0 from GHCR, override with `OTEL_COLLECTOR_IMAGE`). The
+registry's gateway and claims-agent send it OTLP/HTTP (`REGISTRY_OTEL_ENDPOINT`, `CLAIMS_OTEL_ENDPOINT`; both still
+write their span files too); agents run outside the stack can send to `127.0.0.1:4318`. Prometheus scrapes
+`127.0.0.1:8889/metrics`:
+
+| Metric | From | Labels (besides `service_name`) | What it answers |
+|---|---|---|---|
+| `harbor_agent_calls_total` | spanmetrics | `gen_ai_agent_name`, `gen_ai_operation_name`, `gen_ai_provider_name`, `gen_ai_request_model`, `harbor_route`, `harbor_outcome`, `span_name`, `status_code` | episodes and tool calls per agent, route and outcome; error rate |
+| `harbor_agent_duration_milliseconds_*` | spanmetrics | same | latency histogram (50 ms to 5 min) |
+| `harbor_gen_ai_input_tokens`, `harbor_gen_ai_output_tokens` | signaltometrics | `gen_ai_agent_name`, `gen_ai_provider_name`, `gen_ai_request_model` | token use per agent and model |
+| `harbor_gen_ai_cost` | signaltometrics | `gen_ai_agent_name`, `gen_ai_request_model`, `harbor_price_table_version` | spend, priced by the registry's versioned table (`REGISTRY_PRICES`) |
+
+`signaltometrics` emits delta sums, so the metrics pipeline runs `deltatocumulative` before the Prometheus exporter
+(which would otherwise drop them). An event sent through the gateway is counted by the gateway's span
+(`service_name="harbor-agent-registry"`, every agent) and, for claims, by the agent's own spans
+(`service_name="harbor-claims-agent"`): pick one source per dashboard. The registry's resource carries no
+`gen_ai.agent.name`, so each gateway span's own value (the agent it forwarded to) is the label.
+
+## Whole-stack smoke test
+
+`python deploy/smoke.py` (standard library only; `--keep`, `--no-build`, `--no-otel`) builds and starts every agent,
+the registry and the collector with no LLM and no keys (`deploy/docker-compose.offline.yml`: scripted policies, data
+under the git-ignored `deploy/.smoke-data/`, the root `.env` not read), then checks: the registry lists all five
+agents up with the cards they serve; the gateway refuses a call without its token, handles a seeded event for
+claims, expense and scriptgen and fetches the episode back, and refuses desk and chat; desk answers a member request
+directly and chat is healthy; the gateway's spans and claims' own spans share the caller's trace id; and the
+collector exports call, latency, token and cost metrics for them. It tears the stack down afterwards (exit 1 and the
+last log lines on any failure). It uses the apps' usual host ports, so stop those stacks first.

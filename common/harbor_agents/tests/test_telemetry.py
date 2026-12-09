@@ -55,6 +55,7 @@ def test_resource_and_span_shape():
     assert res == {"service.name": "harbor-claims-agent", "service.version": "0.1.0", "gen_ai.agent.name": "claims",
                    "harbor.agent.owner": "claims-team", "deployment.environment.name": "pilot"}
     assert "harbor.agent.owner" not in attrs_dict(resource(Identity("s", "a", "1")))
+    assert "gen_ai.agent.name" not in attrs_dict(resource(Identity("harbor-agent-registry", "", "1")))
     child = span("invoke_agent claims", TraceContext.parse(TP), 1, 2, [], span_id="a" * 16)
     assert child["parentSpanId"] == "00f067aa0ba902b7" and child["status"] == {"code": 1}
     root = span("x", TraceContext.new(), 1, 2, [], ok=False, message="boom" * 200)

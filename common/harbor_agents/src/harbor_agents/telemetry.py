@@ -83,8 +83,9 @@ class Identity:
 
 
 def resource(identity: Identity) -> list[dict[str, Any]]:
-    attrs = [attr("service.name", identity.service), attr("service.version", identity.version),
-             attr("gen_ai.agent.name", identity.agent)]
+    attrs = [attr("service.name", identity.service), attr("service.version", identity.version)]
+    if identity.agent:   # empty for a service that is not itself an agent (the registry's gateway): its spans
+        attrs.append(attr("gen_ai.agent.name", identity.agent))   # name the agent they describe instead
     if identity.owner:
         attrs.append(attr("harbor.agent.owner", identity.owner))
     if identity.environment:

@@ -90,6 +90,9 @@ def test_gateway_forwards_event_principal_and_trace(client, agents, settings):
     assert attrs["gen_ai.agent.name"] == "claims" and attrs["gen_ai.usage.input_tokens"] == "1200"
     assert attrs["harbor.outcome"] == "finished" and attrs["http.response.status_code"] == "200"
     assert "harbor.cost.usd" not in attrs and gw["status"] == {"code": 1}
+    res = {a["key"] for a in json.loads(Path(settings.otel_file).read_text().splitlines()[0])["resourceSpans"][0]
+           ["resource"]["attributes"]}
+    assert "gen_ai.agent.name" not in res and "service.name" in res   # the span, not the resource, names the agent
 
 
 def test_gateway_cost_from_price_table_and_new_trace(settings, agents, tmp_path):

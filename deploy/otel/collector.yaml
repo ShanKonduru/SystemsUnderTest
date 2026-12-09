@@ -1,0 +1,106 @@
+# OpenTelemetry Collector for the agent stack: receives OTLP spans from the agent registry's gateway and from
+# claims-agent, and turns them into Prometheus metrics (deploy/docker-compose.otel.yml, docs/agent-registry.md).
+#
+# Two connectors do the work:
+#   spanmetrics      calls and latency per agent, model, route and outcome (counts and histograms)
+#   signaltometrics  token economics: sums of gen_ai.usage.* tokens and of harbor.cost.usd (set when the
+#                    registry has a price table, REGISTRY_PRICES)
+# Note on double counting: an event sent through the gateway is described twice, by the gateway's span
+# (service_name="harbor-agent-registry", every agent) and, for claims, by the agent's own span
+# (service_name="harbor-claims-agent"). Pick one source per dashboard: the gateway for a uniform view of all
+# agents, the agent's own spans for calls that bypass the gateway.
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+
+connectors:
+  spanmetrics:
+    namespace: harbor.agent
+    histogram:
+      unit: ms
+      explicit:
+        buckets: [50ms, 100ms, 250ms, 500ms, 1s, 2s, 5s, 10s, 30s, 60s, 120s, 300s]
+    dimensions:
+      - name: gen_ai.agent.name
+      - name: gen_ai.operation.name
+      - name: gen_ai.provider.name
+      - name: gen_ai.request.model
+      - name: harbor.route
+      - name: harbor.outcome
+    metrics_flush_interval: 5s
+
+  signaltometrics:
+    spans:
+      - name: harbor.gen_ai.input_tokens
+        description: Input tokens reported on agent spans
+        unit: "{token}"
+        include_resource_attributes:
+          - key: service.name
+        attributes:
+          - key: gen_ai.agent.name
+            default_value: unknown
+          - key: gen_ai.provider.name
+            default_value: unknown
+          - key: gen_ai.request.model
+            default_value: unknown
+        conditions:
+          - attributes["gen_ai.usage.input_tokens"] != nil
+        sum:
+          value: Int(attributes["gen_ai.usage.input_tokens"])
+      - name: harbor.gen_ai.output_tokens
+        description: Output tokens reported on agent spans
+        unit: "{token}"
+        include_resource_attributes:
+          - key: service.name
+        attributes:
+          - key: gen_ai.agent.name
+            default_value: unknown
+          - key: gen_ai.provider.name
+            default_value: unknown
+          - key: gen_ai.request.model
+            default_value: unknown
+        conditions:
+          - attributes["gen_ai.usage.output_tokens"] != nil
+        sum:
+          value: Int(attributes["gen_ai.usage.output_tokens"])
+      - name: harbor.gen_ai.cost
+        description: Cost of the tokens, from the registry's versioned price table
+        unit: USD
+        include_resource_attributes:
+          - key: service.name
+        attributes:
+          - key: gen_ai.agent.name
+            default_value: unknown
+          - key: gen_ai.request.model
+            default_value: unknown
+          - key: harbor.price_table.version
+            default_value: unknown
+        conditions:
+          - attributes["harbor.cost.usd"] != nil
+        sum:
+          value: Double(attributes["harbor.cost.usd"])
+
+processors:
+  # signaltometrics emits delta sums, which the Prometheus exporter drops; keep running totals instead
+  deltatocumulative: {}
+
+exporters:
+  prometheus:
+    endpoint: 0.0.0.0:8889
+    resource_to_telemetry_conversion:
+      enabled: true          # service.name becomes the service_name label
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      exporters: [spanmetrics, signaltometrics]
+    metrics:
+      receivers: [spanmetrics, signaltometrics]
+      processors: [deltatocumulative]
+      exporters: [prometheus]
+  telemetry:
+    logs:
+      level: warn
