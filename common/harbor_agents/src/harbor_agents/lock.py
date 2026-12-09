@@ -25,7 +25,7 @@ class SingleWriterError(RuntimeError):
 
 def _lock(fd: int) -> None:
     if os.name == "nt":
-        import msvcrt
+        msvcrt = importlib.import_module("msvcrt")   # via importlib: mypy on Linux has no msvcrt stubs
 
         msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
     else:  # pragma: no cover - exercised on Linux CI
@@ -35,7 +35,7 @@ def _lock(fd: int) -> None:
 
 def _unlock(fd: int) -> None:
     if os.name == "nt":
-        import msvcrt
+        msvcrt = importlib.import_module("msvcrt")   # via importlib: mypy on Linux has no msvcrt stubs
 
         os.lseek(fd, 0, os.SEEK_SET)
         msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
