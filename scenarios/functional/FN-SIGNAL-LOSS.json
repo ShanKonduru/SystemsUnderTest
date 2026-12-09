@@ -1,0 +1,31 @@
+{
+  "schema": "refox.scenario/1",
+  "id": "FN-SIGNAL-LOSS",
+  "version": "1.0.0",
+  "seed": 7000,
+  "fs_hz": 50,
+  "tags": [
+    "signal-loss"
+  ],
+  "description": "Probe comes off for 20 s at SpO2 86 %, then back on",
+  "segments": [
+    {
+      "duration_s": 15,
+      "spo2": 97,
+      "pr_bpm": 75,
+      "perfusion_index": 2.0
+    },
+    {
+      "duration_s": 20,
+      "spo2": 86,
+      "pr_bpm": 75,
+      "probe_off": true
+    },
+    {
+      "duration_s": 15,
+      "spo2": 97,
+      "pr_bpm": 75,
+      "perfusion_index": 2.0
+    }
+  ]
+}

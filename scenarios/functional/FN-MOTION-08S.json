@@ -1,0 +1,33 @@
+{
+  "schema": "refox.scenario/1",
+  "id": "FN-MOTION-08S",
+  "version": "1.0.0",
+  "seed": 4008,
+  "fs_hz": 50,
+  "tags": [
+    "sqi",
+    "motion"
+  ],
+  "description": "Motion artefact (SQI well below 0.4) for 8 s between clean signal",
+  "segments": [
+    {
+      "duration_s": 10,
+      "spo2": 97,
+      "pr_bpm": 75,
+      "perfusion_index": 2.0
+    },
+    {
+      "duration_s": 8,
+      "spo2": 97,
+      "pr_bpm": 75,
+      "perfusion_index": 2.0,
+      "motion": 0.8
+    },
+    {
+      "duration_s": 15,
+      "spo2": 97,
+      "pr_bpm": 75,
+      "perfusion_index": 2.0
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "version": "RSS-1.0.0",
+  "description": "Reference scenario set for SW-SIG-03: steady SpO2 plateaus 70-100 %, varied pulse rate and perfusion, plus slow ramps. Accuracy is scored after a 10 s settle.",
+  "settle_s": 10
+}

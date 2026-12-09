@@ -1,0 +1,20 @@
+{
+  "schema": "refox.scenario/1",
+  "id": "REF-SPO2-076",
+  "version": "1.0.0",
+  "seed": 1076,
+  "fs_hz": 50,
+  "tags": [
+    "reference",
+    "plateau"
+  ],
+  "description": "Steady SpO2 76 %",
+  "segments": [
+    {
+      "duration_s": 30,
+      "spo2": 76,
+      "pr_bpm": 60,
+      "perfusion_index": 2.0
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "refox"
+dynamic = ["version"]
+description = "RefOx: a FICTITIOUS simulated pulse oximeter used as a system under test. Not a medical device."
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[tool.setuptools.dynamic]
+version = {attr = "refox.__version__"}
+
+[tool.setuptools.packages.find]
+include = ["refox*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+junit_family = "xunit2"
+junit_logging = "system-out"
+junit_suite_name = "refox"

@@ -1,0 +1,27 @@
+{
+  "schema": "refox.scenario/1",
+  "id": "REF-RAMP-100-080",
+  "version": "1.0.0",
+  "seed": 2180,
+  "fs_hz": 50,
+  "tags": [
+    "reference",
+    "ramp"
+  ],
+  "description": "Slow ramp 100 -> 80 % over 60 s",
+  "segments": [
+    {
+      "duration_s": 10,
+      "spo2": 100,
+      "pr_bpm": 110
+    },
+    {
+      "duration_s": 60,
+      "spo2": [
+        100,
+        80
+      ],
+      "pr_bpm": 110
+    }
+  ]
+}

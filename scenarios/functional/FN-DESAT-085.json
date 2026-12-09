@@ -1,0 +1,46 @@
+{
+  "schema": "refox.scenario/1",
+  "id": "FN-DESAT-085",
+  "version": "1.0.0",
+  "seed": 3085,
+  "fs_hz": 50,
+  "tags": [
+    "alarm"
+  ],
+  "description": "SpO2 falls from 97 % to 85 % in 4 s, holds, then recovers",
+  "segments": [
+    {
+      "duration_s": 30,
+      "spo2": 97,
+      "pr_bpm": 75,
+      "perfusion_index": 2.0
+    },
+    {
+      "duration_s": 4,
+      "spo2": [
+        97,
+        85
+      ],
+      "pr_bpm": 75
+    },
+    {
+      "duration_s": 30,
+      "spo2": 85,
+      "pr_bpm": 75
+    },
+    {
+      "duration_s": 4,
+      "spo2": [
+        85,
+        97
+      ],
+      "pr_bpm": 75
+    },
+    {
+      "duration_s": 20,
+      "spo2": 97,
+      "pr_bpm": 75,
+      "perfusion_index": 2.0
+    }
+  ]
+}
