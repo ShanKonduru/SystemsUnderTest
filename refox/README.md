@@ -6,7 +6,8 @@
 
 Design source: `VandV4MedTec/docs/04-reference-device.md` and the starter design data in
 `VandV4MedTec/demo/refox-starter/` (keys such as SYS-07, SW-SIG-09, TC-SIG-03 and SE-02 match it).
-This first slice is Python only. The C/Zephyr firmware and the Flutter app in docs/04 §4 come later; the
+RefOx lives in the `refox/` folder of the SystemsUnderTest repository (it came in with its history); its
+releases are tagged `refox-v1.0.0` and `refox-v1.1.0`. This first slice is Python only. The C/Zephyr firmware and the Flutter app in docs/04 §4 come later; the
 Python modules here are written the way that firmware logic would be.
 
 | Element (starter key) | Module | What it does |
@@ -21,8 +22,10 @@ Python modules here are written the way that firmware logic would be.
 ## Run
 
 ```bat
+cd refox
 py -3.12 -m venv .venv
-.venv\Scripts\python -m pip install -e ".[test]"
+.venv\Scripts\python -m pip install -e ".[test]" pytest-cov ruff
+.venv\Scripts\ruff check refox tests tools
 .venv\Scripts\python -m pytest --junitxml=junit.xml
 .venv\Scripts\python -m refox run scenarios\functional\FN-DESAT-085.json
 ```
@@ -91,12 +94,13 @@ $VV_TOKEN`. Nothing is hard-coded; set `VV_API`, `VV_PRODUCT_ID`, `VV_TOKEN`, `V
 ```
 
 The environment is recorded as `ENV-SIM-01` (`--env-name` to change) with Python, pytest, refox, scenario
-set and OS versions. The GitHub Actions workflow (`.github/workflows/ci.yml`) tests, builds and runs the
-post as a **dry run only**; it posts nowhere.
+set and OS versions. The repository's CI (job `sut-refox` in the root `.github/workflows/ci.yml`) lints, tests, checks for
+test errors and the 95 % coverage gate, builds the images and runs the post as a **dry run only**; it posts
+nowhere. The planted failures do not fail the job.
 
 ## Releases
 
 | Tag | Scope |
 |---|---|
-| `1.0.0` | SE-01 simulator, SE-02 SpO2/PR/SQI/suppression, SE-03 low-SpO2 alarm (default limit 90 %) and two-step silence, SE-04 staleness model |
-| `1.1.0` | Planned change per docs/04 §8: low-SpO2 default 88 %, configurable 85-95 %; medium-priority "probe off" alarm. See CHANGELOG.md |
+| `refox-v1.0.0` | SE-01 simulator, SE-02 SpO2/PR/SQI/suppression, SE-03 low-SpO2 alarm (default limit 90 %) and two-step silence, SE-04 staleness model |
+| `refox-v1.1.0` | Planned change per docs/04 §8: low-SpO2 default 88 %, configurable 85-95 %; medium-priority "probe off" alarm. See CHANGELOG.md |

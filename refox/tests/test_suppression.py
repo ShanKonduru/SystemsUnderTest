@@ -26,7 +26,7 @@ def test_suppression_on_poor_signal(scenario_dir):
     suppressed = [t for t in ticks if t.measurement.status is Status.SIGNAL_INADEQUATE]
     print(f"suppressed at t = {[t.measurement.t for t in suppressed]}")
     assert suppressed, "'signal inadequate' never shown during 12 s of motion"
-    for tick, run in zip(ticks, poor):
+    for tick, run in zip(ticks, poor, strict=True):
         m = tick.measurement
         if run > SUPPRESS_AFTER_S:
             assert m.status is Status.SIGNAL_INADEQUATE and m.spo2 is None and m.pr is None, m

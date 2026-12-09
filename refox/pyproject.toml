@@ -23,3 +23,25 @@ testpaths = ["tests"]
 junit_family = "xunit2"
 junit_logging = "system-out"
 junit_suite_name = "refox"
+
+[tool.coverage.run]
+branch = true
+source = ["refox"]
+
+[tool.coverage.report]
+fail_under = 95
+show_missing = true
+skip_covered = true
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+# Released firmware sources (bundled into the SE-02/SE-03 images): restyle only with a new release,
+# otherwise the image of an unchanged version would get a new hash.
+"refox/sigproc/*" = ["E501", "UP042", "B905", "SIM102", "RUF022"]
+"refox/alarm/*" = ["UP042", "RUF022"]

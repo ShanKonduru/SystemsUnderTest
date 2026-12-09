@@ -28,6 +28,7 @@ it tests them black-box, over HTTP, like any client's agent.
 | [`fleet-desk`](fleet-desk) | WPF desktop app (.NET 10) for commercial fleet vehicles and rating, with a pywinauto baseline suite (no LLM, no image) | `fleet-desk\bin\FleetDesk.exe` (build: `build.bat`) |
 | [`claims-workbench`](claims-workbench) | Electron desktop app for adjusters (inbox, claim windows, estimates, fraud screen, decisions, native menus and dialogs), with Playwright, WebdriverIO and pywinauto baseline suites (no LLM, no image) | `claims-workbench\start_claims_workbench.bat` |
 | [`billing-service`](billing-service) | Billing service (premiums, installments, payments, renewals, refunds) and the member portal's billing page, in Python and TypeScript; the RCA agent's target (no LLM) | http://127.0.0.1:8500/portal?policy=P-5001 |
+| [`refox`](refox) | RefOx, a **fictitious** simulated connected pulse oximeter (not a medical device and not a Harbor Mutual app) that the VandV4MedTec V&V workbench tests: seeded signal simulator, SpO2/pulse-rate processing and alarm manager, with planted failing tests and reproducible firmware images (no LLM, no image) | `refox\.venv\Scripts\python -m refox run scenarios\functional\FN-DESAT-085.json` |
 
 ## RCA lab
 

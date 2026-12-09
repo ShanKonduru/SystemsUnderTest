@@ -48,3 +48,14 @@ def test_invalid_scenarios_are_rejected(patch, message):
             "segments": [{"duration_s": 5, "spo2": 95, "pr_bpm": 60}]}
     with pytest.raises(ValueError, match=message):
         parse_scenario({**base, **patch})
+
+
+@pytest.mark.parametrize("segment, message", [
+    ({"duration_s": 0, "spo2": 95, "pr_bpm": 60}, "duration_s"),
+    ({"duration_s": 5, "spo2": 95, "pr_bpm": 10}, "pr_bpm"),
+    ({"duration_s": 5, "spo2": [95, 90, 85], "pr_bpm": 60}, "start, end"),
+])
+def test_invalid_segments_are_rejected(segment, message):
+    base = {"schema": "refox.scenario/1", "id": "X", "version": "1.0.0", "seed": 1}
+    with pytest.raises(ValueError, match=message):
+        parse_scenario({**base, "segments": [segment]})

@@ -63,7 +63,7 @@ class Scenario:
                 pr = seg.pr_bpm[0] + (seg.pr_bpm[1] - seg.pr_bpm[0]) * f
                 return spo2, pr, seg
             start += seg.duration_s
-        raise AssertionError("unreachable")
+        raise AssertionError("unreachable")  # pragma: no cover
 
 
 def _pair(value) -> tuple[float, float]:

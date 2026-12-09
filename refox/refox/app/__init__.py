@@ -2,4 +2,4 @@
 
 from refox.app.staleness import STALE_AFTER_S, Banner, StalenessMonitor
 
-__all__ = ["Banner", "STALE_AFTER_S", "StalenessMonitor"]
+__all__ = ["STALE_AFTER_S", "Banner", "StalenessMonitor"]

@@ -198,6 +198,40 @@ jobs:
         working-directory: .
         run: docker compose -f billing-service/docker-compose.yml build
 
+  # RefOx, the simulated pulse oximeter (no LLM, no image). Its releases carry planted failing tests on purpose,
+  # so the gate is lint, no test errors (a test that crashed or failed to collect), the coverage gate, and
+  # reproducible SE-02/SE-03 images. Failures are reported in junit.xml, not here. Posting to the V&V
+  # workbench is a dry run only.
+  sut-refox:
+    name: refox
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: refox
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
+        with:
+          python-version: "3.12"
+      - name: install
+        run: python -m pip install -e ".[test]" pytest-cov ruff
+      - name: lint
+        run: ruff check refox tests tools
+      - name: offline tests (planted failures expected)
+        run: python -m pytest -q --cov --junitxml=junit.xml || echo "pytest exit $?"
+      - name: no test errors
+        run: >-
+          python -c "import sys, xml.etree.ElementTree as E;
+          s = E.parse('junit.xml').getroot(); s = s if s.tag == 'testsuite' else s[0];
+          print(s.get('tests'), 'tests,', s.get('failures'), 'failures,', s.get('errors'), 'errors');
+          sys.exit(int(s.get('errors')) > 0 or int(s.get('tests')) == 0)"
+      - name: 95% coverage gate
+        run: python -m coverage report
+      - name: images build
+        run: python tools/build_artifacts.py
+      - name: workbench body (dry run, nothing sent)
+        run: python tools/post_results.py --artifact dist/refox-sigproc-fw-SE-02-*.bin --dry-run
+
   # The Windows desktop app: no Python and no image. It builds with the C# compiler that ships with Windows; the
   # self-test covers prices, rules, the store, options and every UI release rule. (tools\smoke.bat drives the real
   # UI and needs an interactive desktop, so it runs locally, not here.)

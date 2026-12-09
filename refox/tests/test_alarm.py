@@ -5,7 +5,6 @@ import pytest
 from refox.alarm import LOW_SPO2_DEFAULT_LIMIT, AlarmManager, Priority
 from refox.device import run_scenario
 from refox.sim import load_scenario
-
 from tests.helpers import first_time, m
 
 ALARM_DELAY_LIMIT_S = 10.0

@@ -11,8 +11,8 @@ from __future__ import annotations
 
 import math
 import random
+from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import Iterator
 
 from refox.sim.scenario import Scenario
 
@@ -43,7 +43,7 @@ def pulse_shape(phase: float) -> float:
 def generate(scenario: Scenario) -> Iterator[Sample]:
     rng = random.Random(scenario.seed)
     fs = scenario.fs_hz
-    n = int(round(scenario.duration_s * fs))
+    n = round(scenario.duration_s * fs)
     phase = rng.random()
     art_red = art_ir = 0.0
     alpha = 0.5

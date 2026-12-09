@@ -7,12 +7,12 @@ comes back the timer runs again.
 
 from __future__ import annotations
 
-from enum import Enum
+from enum import StrEnum
 
 STALE_AFTER_S = 15.0
 
 
-class Banner(str, Enum):
+class Banner(StrEnum):
     NONE = "none"
     STALE = "data stale"
     DISCONNECTED = "disconnected"

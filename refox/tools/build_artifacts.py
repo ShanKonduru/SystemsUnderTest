@@ -49,7 +49,8 @@ def build_image(element: str) -> tuple[Path, str]:
     out.parent.mkdir(exist_ok=True)
     out.write_bytes(image)
     digest = hashlib.sha256(image).hexdigest()
-    (out.parent / (out.name + ".sha256")).write_text(f"{digest}  {out.name}\n", encoding="utf-8", newline="\n")
+    sha_file = out.parent / (out.name + ".sha256")
+    sha_file.write_text(f"{digest}  {out.name}\n", encoding="utf-8", newline="\n")
     return out, digest
 
 

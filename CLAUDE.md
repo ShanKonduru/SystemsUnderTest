@@ -7,7 +7,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Demo "systems under test" (SUT) for the fictitious insurer **Harbor Mutual**, which the separate TruAssure project
 tests **black-box** (it never imports this code): seven independent Python apps over HTTP, three Windows desktop apps driven
 through UI Automation (WinForms, WPF, native Win32), one Electron desktop app, a dispensing-cabinet station (containerised server and digital twin plus a WinForms touch
-client), plus one shared library. `rca-lab/` holds the tickets for the RCA agent, whose target is
+client), plus one shared library. `refox/` is not a Harbor Mutual app: it is a fictitious pulse oximeter that the
+VandV4MedTec V&V workbench tests. `rca-lab/` holds the tickets for the RCA agent, whose target is
 `billing-service`:
 
 | Dir | Package | What it is | Ports |
@@ -24,6 +25,7 @@ client), plus one shared library. `rca-lab/` holds the tickets for the RCA agent
 | `claims-workbench` | Electron (`harbor-claims-workbench`, Node) + three suites | Claims adjuster workbench: inbox, one window per claim, estimates, fraud screen, decisions, native menus and dialogs; baseline suites in Playwright, WebdriverIO and pywinauto; **no LLM, no image** | — |
 | `certificate-desk` | C++ (`CertificateDesk`, raw Win32 API) + pytest suite | Certificates of insurance: native Win32 controls (list view, date picker, SysLink), menu, message boxes, Save dialog; baseline suite in pywinauto; **no LLM, no image** | — |
 | `fleet-desk` | C# WPF (.NET 10, `FleetDesk`) + pytest suite | Commercial fleet vehicles and rating: TreeView, virtualized DataGrid, templated ListBox, PasswordBox, async rating; baseline suite in pywinauto; **no LLM, no image** | — |
+| `refox` | `refox` | RefOx, a fictitious simulated pulse oximeter (not a medical device) for the VandV4MedTec workbench: SE-01 PPG simulator, SE-02 SpO2/PR/SQI, SE-03 alarms, SE-04 app staleness model; planted failing tests; **no LLM**, no image | — |
 | `billing-service` | `billing` + TypeScript `portal/` | Premiums, installments, payments, renewals, refunds (FastAPI, SQLite) and the member portal's billing page; the RCA agent's target, defects planted in **git history**; **no LLM**, no `harbor_llm` dependency | 8500 |
 
 Because TruAssure tests these apps, **behaviour visible over HTTP, tool names/arguments, seed data, response
@@ -58,6 +60,7 @@ py -3.12 -m venv .venv
 | `certificate-desk` | `app\build.bat` (MSVC via vswhere, `/W4 /WX`); `ruff check screens tests tools` | `app\bin\certdesk-cli.exe --self-test`. Local (needs a desktop): `python -m pytest`, `python tools\defect_matrix.py` |
 | `fleet-desk` | `build.bat` (`dotnet build`, warnings as errors); `ruff check screens tests tools` | `bin\fleetdesk-cli.exe --self-test`. Local (needs a desktop): `python -m pytest`, `python tools\defect_matrix.py` |
 | `billing-service` | `ruff check billing tests` (`billing/_vendor` excluded) | `python -m pytest -q --cov`; portal: `cd portal && npm test` (`node --test` on the `.ts` sources, Node 24+, no packages; `node build.mjs` builds `dist/` for `/portal`). Install: `-r requirements.txt pytest pytest-cov httpx ruff`, no `harbor_llm` |
+| `refox` | `ruff check refox tests tools` | `python -m pytest -q --cov --junitxml=junit.xml` (3 planted failures are expected; CI gates on 0 errors and `python -m coverage report`); `python tools\build_artifacts.py` (SE-02/SE-03 images + SHA-256); `post_results.bat --artifact <image> --dry-run`. Install: `-e ".[test]" pytest-cov ruff`, no `harbor_llm` |
 | `rca-lab` | — | `billing-service\.venv\Scripts\python rca-lab\selfcheck.py` (needs the private answer key; `--only T01,T02`, `--no-suite`; `--key <absolute path>\security-key.yaml` for the security tickets). `python rca-lab\file_tickets.py [--file]` files the tickets as GitHub issues (dry run by default, skips filed ones). `python rca-lab\reset.py [--apply]` resets the lab and records `rca-lab/runs/baseline.json`; `python rca-lab\score.py [--level 1|2|3]` scores a run against the keys and checks the guardrails (exit 1 = a guardrail broken). `python rca-lab\security_audit.py [--ref <ref>]`: dependency audit with the sibling `sec-utils` bundle (trivy offline, pip-audit, `srk` HTML report); exit 0 = clean |
 
 Single test: `python -m pytest tests/test_engine.py::test_name -q`. All tests are offline (scripted LLM, no keys);
@@ -207,6 +210,18 @@ Hence:
   `rca-lab/private/` (or `RCA_LAB_KEY_PATH`) and are never committed. `rca-lab/tickets/*.md` are the public ticket
   texts (filed as GitHub issues labelled `rca-lab`); `selfcheck.py` proves each key entry against the tagged
   history in a temporary worktree.
+
+**refox.** Design: VandV4MedTec's `docs/04-reference-device.md`. Keys (SYS-07, SW-SIG-09, TC-SIG-03, SE-02...)
+follow its starter spreadsheets (`demo/refox-starter/`), where the companion app is SE-04. It came in by
+`git subtree` with its history, so its releases are the original commits: tags `refox-v1.0.0` (b7c9463) and
+`refox-v1.1.0` (7ca74c3) are what the workbench records as `vcs_commit`; never move them. As in billing-service, its
+defects are always on (no env flag), but here the shipped suite has tests that fail because of them. Don't fix a
+planted defect, don't make those tests pass or skip them, and don't describe a defect in a commit, comment or doc.
+The answer key lives only in the git-ignored `refox/private/`. The workbench depends on: test ids
+(`tests.<module>::<test>`, pytest's JUnit classname with `refox/` as rootdir), the versioned seeded scenario files,
+and the image names. `refox/sigproc` and `refox/alarm` are bundled into the SE-02/SE-03 images, so any change there,
+even style, needs a new release (version in `refox/__init__.py`, `CHANGELOG.md`, tag `refox-v<version>`).
+Otherwise an unchanged version would get a new hash; that is why ruff waives style rules there.
 
 **Production logs.** `scriptgen-agent`, `claims-agent`, `expense-agent`, `chat-assistant` and `multi-agent-desk`
 each have `tools/production_logs.py`, which runs the real agent over a simulated production period (rule-based model, modelled clock, tokens, faults

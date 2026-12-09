@@ -15,9 +15,9 @@ def test_pr_accuracy_over_claimed_range(scenario_dir):
         # only ticks whose 8 s beat window lies wholly in this plateau
         for tick in run.ticks:
             m = tick.measurement
-            if start + 10 <= m.t <= start + seg.duration_s:
-                if m.pr is None or abs(m.pr - target) > tol:
-                    failures.append((target, m.t, m.pr))
+            in_plateau = start + 10 <= m.t <= start + seg.duration_s
+            if in_plateau and (m.pr is None or abs(m.pr - target) > tol):
+                failures.append((target, m.t, m.pr))
         start += seg.duration_s
     print(f"PR readings out of tolerance: {len(failures)}")
     assert not failures, f"first out-of-tolerance readings (target, t, pr): {failures[:5]}"
