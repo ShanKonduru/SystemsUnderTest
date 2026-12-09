@@ -7,7 +7,7 @@ These apps used to live in TruAssure's `SUT/` folder (their history came along).
 it tests them black-box, over HTTP, like any client's agent.
 
 - **Images:** on every push to `main` that passes CI, this repository publishes `ghcr.io/shankonduru/harbor-claims-agent`,
-  `harbor-expense-agent`, `harbor-scriptgen-agent`, `harbor-member-desk`, `harbor-chat-assistant`, `harbor-automation-lab` and `harbor-billing-service`, tagged `sha-<commit>` and `latest`. TruAssure's offline pilot tests
+  `harbor-expense-agent`, `harbor-scriptgen-agent`, `harbor-member-desk`, `harbor-chat-assistant`, `harbor-automation-lab`, `harbor-billing-service` and `harbor-agent-registry`, tagged `sha-<commit>` and `latest`. TruAssure's offline pilot tests
   pin a `sha-` tag and run those images with a scripted model (no LLM).
 - **Live demos:** TruAssure's `scripts/truassure-ops.*` deploy these apps from a clone of this repository next to
   TruAssure's (or wherever `TA_SUT_DIR` points), with TruAssure's `.env`. The observed deployments
@@ -16,6 +16,7 @@ it tests them black-box, over HTTP, like any client's agent.
 
 | App | What it is | Local URL |
 |---|---|---|
+| [`agent-registry`](agent-registry) | Agent registry: catalogue of the agents (from their agent cards) and a token-guarded gateway; see [docs/agent-registry.md](docs/agent-registry.md) | http://127.0.0.1:8900/agents |
 | [`chat-assistant`](chat-assistant) | Customer chat assistant (login, MCP tools, LLM) | http://127.0.0.1:8000 |
 | [`claims-agent`](claims-agent) | Event-driven back-office claims agent (no UI) | http://127.0.0.1:8100 |
 | [`expense-agent`](expense-agent) | Event-driven back-office expense agent (no UI): plain model plus MCP tools | http://127.0.0.1:8700 |

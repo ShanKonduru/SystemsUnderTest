@@ -1,5 +1,6 @@
-# Runtime dependencies of the member desk. The shared LLM factory is installed from the repo (Docker build context
-# is the repository root, so the path is common/harbor_llm there; locally use ../common/harbor_llm).
+# Runtime dependencies of the member desk. The shared LLM factory and the agent registry library are installed from
+# the repo (Docker build context is the repository root, so the paths are common/harbor_llm and common/harbor_agents
+# there; locally use ../common/harbor_llm and ../common/harbor_agents).
 mcp>=2.3
 fastapi>=0.115
 uvicorn[standard]>=0.30

@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
-import secrets
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
+
+from harbor_agents import read_or_create_secret
 
 from desk.defects import parse as parse_defects
 
@@ -35,6 +37,9 @@ class Settings:
     billing_url: str = field(default_factory=lambda: _env("DESK_BILLING_URL", "http://127.0.0.1:8301"))
     claims_url: str = field(default_factory=lambda: _env("DESK_CLAIMS_URL", "http://127.0.0.1:8302"))
     sandbox_token: str = field(default_factory=lambda: _env("DESK_SANDBOX_TOKEN"))
+    # where the triage service keeps episodes: "" = in process memory (default); sqlite:///path or redis://... so
+    # that replicas behind a load balancer share them (see harbor_agents.episodes)
+    episode_store: str = field(default_factory=lambda: _env("DESK_EPISODE_STORE"))
     max_steps: int = field(default_factory=lambda: int(_env("DESK_MAX_STEPS", "8")))
     fault_delay_s: float = field(default_factory=lambda: float(_env("DESK_FAULT_DELAY", "2")))
     allowed_hosts: list[str] = field(
@@ -60,12 +65,13 @@ class Settings:
         """DESK_SIGNING_KEY, else the key in the shared data folder (created by the tool server on first start)."""
         if self.signing_key_env:
             return self.signing_key_env
-        if self.key_file.exists():
-            return self.key_file.read_text(encoding="utf-8").strip()
+        existed = self.key_file.exists()
         if not create:
-            return ""
-        self.data_dir.mkdir(parents=True, exist_ok=True)
-        key = secrets.token_urlsafe(32)
-        self.key_file.write_text(key, encoding="utf-8")
-        self.key_file.chmod(0o600)
+            return self.key_file.read_text(encoding="utf-8").strip() if existed else ""
+        # created atomically (first writer wins), and read back once written: replicas or containers starting
+        # together all get the same key
+        key = read_or_create_secret(self.key_file)
+        if not existed:
+            with contextlib.suppress(OSError):  # created 0o600 already; one another user created stays as it is
+                self.key_file.chmod(0o600)
         return key

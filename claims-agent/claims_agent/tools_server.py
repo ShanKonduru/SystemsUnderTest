@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 import anyio
+from harbor_agents import single_writer
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
@@ -212,7 +213,9 @@ def main(argv: list[str] | None = None) -> None:
     if not Path(settings.db_path).exists():
         init_db(settings.db_path, settings.letters_dir, settings.today)
     print(f"Harbor Mutual claims tools on http://{args.host}:{args.port}/mcp ({settings.db_path})")
-    uvicorn.run(PrincipalRouter(settings), host=args.host, port=args.port, log_level="warning", lifespan="on")
+    # one tool server per database: replicas would each write their own copy (scale the agent tier instead)
+    with single_writer(settings.db_path):
+        uvicorn.run(PrincipalRouter(settings), host=args.host, port=args.port, log_level="warning", lifespan="on")
 
 
 if __name__ == "__main__":

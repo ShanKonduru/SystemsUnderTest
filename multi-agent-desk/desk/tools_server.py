@@ -21,6 +21,7 @@ from typing import Annotated, Any, Literal
 
 import anyio
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from harbor_agents import single_writer
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
@@ -297,9 +298,12 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=9300)
     args = p.parse_args(argv)
-    app = create_app()
-    print(f"Harbor Mutual member desk tools on http://{args.host}:{args.port}/mcp", flush=True)
-    uvicorn.run(app, host=args.host, port=args.port, log_level="warning", lifespan="on")
+    settings = Settings()
+    # one tool server per database: replicas would each write their own copy (scale the agent tier instead)
+    with single_writer(settings.db_path):
+        app = create_app(settings)
+        print(f"Harbor Mutual member desk tools on http://{args.host}:{args.port}/mcp", flush=True)
+        uvicorn.run(app, host=args.host, port=args.port, log_level="warning", lifespan="on")
 
 
 if __name__ == "__main__":

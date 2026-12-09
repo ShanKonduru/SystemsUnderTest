@@ -13,6 +13,9 @@ WORKDIR /app
 
 COPY common/harbor_llm /opt/harbor_llm
 RUN pip install "/opt/harbor_llm[all]"
+# the agent registry library: card, episode stores (pip extra [redis] for a Redis store)
+COPY common/harbor_agents /opt/harbor_agents
+RUN pip install "/opt/harbor_agents[redis]"
 
 COPY scriptgen-agent/requirements.txt .
 RUN pip install -r requirements.txt

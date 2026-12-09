@@ -1,0 +1,7 @@
+{
+  "version": "example-1",
+  "note": "USD per million tokens, keyed by the provider name the agents report (gen_ai.provider.name) and the model; '*' matches any model of that provider. Copy this file, add rows from your providers' current price lists, bump the version, and point REGISTRY_PRICES at it. No real prices are shipped here on purpose.",
+  "prices": [
+    {"provider": "SCRIPTED", "model": "*", "input_per_mtok": 0, "output_per_mtok": 0}
+  ]
+}

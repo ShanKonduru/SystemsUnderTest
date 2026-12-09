@@ -36,6 +36,7 @@ class EpisodeSpans:
     agent: str = "claims_agent"
     trace_id: str = field(default_factory=lambda: secrets.token_hex(16))
     root_id: str = field(default_factory=lambda: secrets.token_hex(8))
+    parent_id: str = ""  # the caller's span when it sent a W3C traceparent; then trace_id is the caller's too
     started_ns: int = field(default_factory=time.time_ns)
     spans: list[dict[str, Any]] = field(default_factory=list)
 
@@ -64,8 +65,10 @@ class EpisodeSpans:
             }
         )
 
-    def request(self, route: str | None, outcome: str) -> dict[str, Any]:
-        root = {
+    def request(
+        self, route: str | None, outcome: str, llm: dict[str, str] | None = None, usage: dict[str, int] | None = None
+    ) -> dict[str, Any]:
+        root: dict[str, Any] = {
             "traceId": self.trace_id,
             "spanId": self.root_id,
             "name": f"invoke_agent {self.agent}",
@@ -81,6 +84,18 @@ class EpisodeSpans:
             ],
             "status": {"code": STATUS_OK if outcome == "finished" else STATUS_ERROR},
         }
+        if self.parent_id:
+            root["parentSpanId"] = self.parent_id
+        if llm:  # token economics (OTel GenAI conventions): grouped by agent, route, model and outcome
+            root["attributes"] += [
+                _attr("gen_ai.provider.name", str(llm.get("provider", ""))),
+                _attr("gen_ai.request.model", str(llm.get("model", ""))),
+            ]
+        if usage:
+            root["attributes"] += [
+                {"key": "gen_ai.usage.input_tokens", "value": {"intValue": str(usage.get("input_tokens", 0))}},
+                {"key": "gen_ai.usage.output_tokens", "value": {"intValue": str(usage.get("output_tokens", 0))}},
+            ]
         return {
             "resourceSpans": [
                 {

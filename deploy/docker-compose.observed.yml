@@ -1,0 +1,12 @@
+# The same stack with TruAssure's recording proxy in front of each agent's tools (each app's
+# docker-compose.observed.yml applied on top of its compose file):
+#   docker compose -f deploy/docker-compose.observed.yml up -d --build
+name: harbor-agents-observed
+
+include:
+  - path: [../claims-agent/docker-compose.yml, ../claims-agent/docker-compose.observed.yml]
+  - path: [../expense-agent/docker-compose.yml, ../expense-agent/docker-compose.observed.yml]
+  - path: [../scriptgen-agent/docker-compose.yml, ../scriptgen-agent/docker-compose.observed.yml]
+  - path: [../multi-agent-desk/docker-compose.yml, ../multi-agent-desk/docker-compose.observed.yml]
+  - path: [../chat-assistant/docker-compose.yml, ../chat-assistant/docker-compose.observed.yml]
+  - docker-compose.registry.yml

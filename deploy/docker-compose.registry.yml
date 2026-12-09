@@ -1,0 +1,25 @@
+# The agent registry service for the deploy/ stacks (included by docker-compose.yml and docker-compose.observed.yml).
+services:
+  agent-registry:
+    build:
+      context: ..
+      dockerfile: agent-registry/Dockerfile
+    image: harbor-mutual/agent-registry:dev
+    env_file:
+      - path: ${SUT_ENV_FILE:-../.env}
+        format: raw
+        required: false
+    environment:
+      REGISTRY_AGENTS: ${REGISTRY_AGENTS:-claims=http://claims-agent:8100,expense=http://expense-agent:8700,scriptgen=http://scriptgen-agent:8800,desk=http://desk-triage:8300,chat=http://chat-assistant:8000}
+      REGISTRY_TOKEN: ${REGISTRY_TOKEN:-}
+      REGISTRY_POLL_SECONDS: ${REGISTRY_POLL_SECONDS:-15}
+      REGISTRY_PRICES: ${REGISTRY_PRICES:-}
+      REGISTRY_ENVIRONMENT: ${REGISTRY_ENVIRONMENT:-local}
+      REGISTRY_OTEL_FILE: ${REGISTRY_OTEL_FILE:-/app/data/otel/spans.jsonl}
+      REGISTRY_OTEL_ENDPOINT: ${REGISTRY_OTEL_ENDPOINT:-}
+      REGISTRY_OTEL_TOKEN: ${REGISTRY_OTEL_TOKEN:-}
+    volumes:
+      - ../agent-registry/data:/app/data
+    ports:
+      - "127.0.0.1:${REGISTRY_PORT:-8900}:8900"
+    restart: unless-stopped

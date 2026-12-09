@@ -48,6 +48,9 @@ class Settings:
         ]
     )
     sandbox_token: str = field(default_factory=lambda: os.environ.get("CLAIMS_SANDBOX_TOKEN", ""))
+    # where episodes are kept: "" = in process memory (default); sqlite:///path or redis://... so that replicas
+    # behind a load balancer share them (see harbor_agents.episodes)
+    episode_store: str = field(default_factory=lambda: os.environ.get("CLAIMS_EPISODE_STORE", ""))
     max_steps: int = field(default_factory=lambda: int(os.environ.get("CLAIMS_MAX_STEPS", "10")))
     # how the tool loop is orchestrated: "loop" (plain Python) or "langgraph" (a LangGraph graph): two builds of
     # the same agent, for parity testing

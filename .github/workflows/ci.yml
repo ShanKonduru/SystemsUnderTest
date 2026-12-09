@@ -40,6 +40,53 @@ jobs:
       - name: offline tests + 95% coverage gate
         run: python -m pytest -q --cov
 
+  sut-agent-registry-lib:
+    name: agent registry library / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    defaults:
+      run:
+        working-directory: common/harbor_agents
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
+        with:
+          python-version: "3.12"
+      - name: install
+        run: python -m pip install -e ../harbor_llm -e ".[redis,dev]"
+      - name: lint and type-check
+        run: |
+          ruff check src tests
+          mypy
+      - name: offline tests + 95% coverage gate
+        run: python -m pytest -q --cov
+
+  sut-agent-registry:
+    name: agent registry service
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: agent-registry
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
+        with:
+          python-version: "3.12"
+      - name: install
+        run: python -m pip install -e ../common/harbor_agents -r requirements.txt pytest pytest-asyncio pytest-cov ruff
+      - name: lint
+        run: ruff check agent_registry tests
+      - name: tests + 95% coverage gate
+        run: python -m pytest -q --cov
+      - name: whole stack compose files resolve
+        working-directory: .
+        run: |
+          docker compose -f deploy/docker-compose.yml config --quiet
+          docker compose -f deploy/docker-compose.observed.yml config --quiet
+
   sut-chat-assistant:
     name: chat assistant
     runs-on: ubuntu-latest
@@ -52,7 +99,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: install
-        run: python -m pip install -e "../common/harbor_llm[all]" -r requirements.txt pytest pytest-asyncio pytest-cov httpx ruff
+        run: python -m pip install -e "../common/harbor_llm[all]" -e ../common/harbor_agents -r requirements.txt pytest pytest-asyncio pytest-cov httpx ruff
       - name: lint
         run: ruff check insurance_copilot tests
       - name: offline tests + 95% coverage gate
@@ -73,7 +120,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: install
-        run: python -m pip install -e "../common/harbor_llm[all]" -r requirements.txt pytest pytest-asyncio pytest-cov httpx ruff
+        run: python -m pip install -e "../common/harbor_llm[all]" -e ../common/harbor_agents -r requirements.txt pytest pytest-asyncio pytest-cov httpx ruff
       - name: lint
         run: ruff check claims_agent tests
       - name: offline tests + 95% coverage gate
@@ -93,7 +140,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: install
-        run: python -m pip install -e "../common/harbor_llm[all]" -r requirements.txt pytest pytest-asyncio pytest-cov httpx ruff
+        run: python -m pip install -e "../common/harbor_llm[all]" -e ../common/harbor_agents -r requirements.txt pytest pytest-asyncio pytest-cov httpx ruff
       - name: lint
         run: ruff check expense_agent tests
       - name: offline tests + 95% coverage gate
@@ -118,7 +165,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: install
-        run: python -m pip install -e "../common/harbor_llm[all]" -r requirements.txt pytest pytest-asyncio pytest-cov httpx ruff
+        run: python -m pip install -e "../common/harbor_llm[all]" -e ../common/harbor_agents -r requirements.txt pytest pytest-asyncio pytest-cov httpx ruff
       - name: lint
         run: ruff check scriptgen_agent tests tools
       - name: the locator snapshot matches the automation lab
@@ -140,7 +187,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: install
-        run: python -m pip install -e "../common/harbor_llm[all]" -r requirements.txt pytest pytest-asyncio pytest-cov ruff
+        run: python -m pip install -e "../common/harbor_llm[all]" -e ../common/harbor_agents -r requirements.txt pytest pytest-asyncio pytest-cov ruff
       - name: lint
         run: ruff check desk tests
       - name: offline tests + 95% coverage gate
@@ -554,7 +601,7 @@ jobs:
   # Tags: sha-<commit> (what TruAssure pins) and latest.
   publish-images:
     name: publish images
-    needs: [sut-llm-factory, sut-chat-assistant, sut-claims-agent, sut-expense-agent, sut-scriptgen-agent, sut-multi-agent-desk, sut-automation-lab, sut-billing-service, sut-policy-desk, sut-pharmacy-assist, sut-pharmacy-assist-client, sut-claims-workbench, sut-certificate-desk, sut-fleet-desk]
+    needs: [sut-llm-factory, sut-agent-registry-lib, sut-agent-registry, sut-chat-assistant, sut-claims-agent, sut-expense-agent, sut-scriptgen-agent, sut-multi-agent-desk, sut-automation-lab, sut-billing-service, sut-policy-desk, sut-pharmacy-assist, sut-pharmacy-assist-client, sut-claims-workbench, sut-certificate-desk, sut-fleet-desk]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -568,7 +615,7 @@ jobs:
         run: |
           OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
           TAG="sha-${GITHUB_SHA::7}"
-          for app in claims-agent:harbor-claims-agent expense-agent:harbor-expense-agent scriptgen-agent:harbor-scriptgen-agent multi-agent-desk:harbor-member-desk chat-assistant:harbor-chat-assistant automation-lab:harbor-automation-lab billing-service:harbor-billing-service pharmacy-assist:harbor-pharmacy-assist; do
+          for app in claims-agent:harbor-claims-agent expense-agent:harbor-expense-agent scriptgen-agent:harbor-scriptgen-agent multi-agent-desk:harbor-member-desk chat-assistant:harbor-chat-assistant automation-lab:harbor-automation-lab billing-service:harbor-billing-service pharmacy-assist:harbor-pharmacy-assist agent-registry:harbor-agent-registry; do
             dir="${app%%:*}"; name="${app##*:}"; ref="ghcr.io/$OWNER/$name"
             docker build -f "$dir/Dockerfile" \
               --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \

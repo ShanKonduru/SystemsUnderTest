@@ -1,6 +1,6 @@
 name: publish expense agent
 
-# Publishes expense-agent to PyPI as harbor-expense-agent (the wheel carries common/harbor_llm), so TruVelocity's
+# Publishes expense-agent to PyPI as harbor-expense-agent (the wheel carries common/harbor_llm and common/harbor_agents), so TruVelocity's
 # practice project can run the agent without Docker: pip install harbor-expense-agent; tv practice-agent.
 # Trusted publishing (OIDC): no API token is stored anywhere. Runs on a tag expense-agent-v<version> (the version in
 # expense-agent/expense_agent/__init__.py) or by hand. PyPI side: a (pending) trusted publisher for project

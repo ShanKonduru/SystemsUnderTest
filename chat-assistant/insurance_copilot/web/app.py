@@ -13,6 +13,7 @@ HTTP API (cookie session after login):
   GET    /api/conversations/{id}/messages  chat history
   DELETE /api/conversations/{id}
   GET    /api/conversations/{id}/traces    5-stage traces per turn (for the testing agent)
+  GET    /.well-known/agent-card.json      this agent's card for the agent registry (public, docs/agent-sop.md)
 
 Sandbox (COPILOT_SANDBOX=1 and the X-Sandbox-Token header; see the README's "Test-control API"):
   GET    /sandbox/status                   clock, versions, toggles, planted defects, armed faults
@@ -49,6 +50,7 @@ from insurance_copilot.config import Settings
 from insurance_copilot.core.attachments import compose_user_message
 from insurance_copilot.core.session import open_session
 from insurance_copilot.core.trace import ConfirmationRequest, Event
+from insurance_copilot.registry import SPEC
 from insurance_copilot.web.store import SESSION_HOURS, AppStore
 
 log = logging.getLogger("insurance_copilot.web")
@@ -97,6 +99,12 @@ async def index() -> FileResponse:
 @app.get("/healthz")
 async def healthz() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/.well-known/agent-card.json")
+async def agent_card() -> dict[str, Any]:
+    """Public metadata like /healthz (no sign-in): names of settings and secrets, never their values."""
+    return SPEC.card()
 
 
 # ------------------------------------------------------------------ sandbox control (test harness)

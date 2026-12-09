@@ -14,6 +14,8 @@ VandV4MedTec V&V workbench tests. `rca-lab/` holds the tickets for the RCA agent
 | Dir | Package | What it is | Ports |
 |---|---|---|---|
 | `common/harbor_llm` | `harbor_llm` (src layout) | Shared LLM factory used by every app | — |
+| `common/harbor_agents` | `harbor_agents` (src layout) | Agent registry library: agent spec and card, discovery, episode stores, single-writer lock, shared secret file, conformance checks, trace context and token/cost attributes | — |
+| `agent-registry` | `agent_registry` | Agent registry service: catalogue of the agents read from their cards, token-guarded gateway for event agents with a span per episode; **no LLM** | 8900 |
 | `chat-assistant` | `insurance_copilot` | Customer chat: intent routing → plan → MCP tool loop, SQLite | 8000 |
 | `claims-agent` | `claims_agent` | Event-driven back-office agent, no chat; agent + MCP tool server | 8100, 9100 |
 | `expense-agent` | `expense_agent` | Event-driven expense agent, no chat, no host guards (plain model + tools); agent + MCP tool server | 8700, 9700 |
@@ -29,7 +31,7 @@ VandV4MedTec V&V workbench tests. `rca-lab/` holds the tickets for the RCA agent
 | `billing-service` | `billing` + TypeScript `portal/` | Premiums, installments, payments, renewals, refunds (FastAPI, SQLite) and the member portal's billing page; the RCA agent's target, defects planted in **git history**; **no LLM**, no `harbor_llm` dependency | 8500 |
 
 Because TruAssure tests these apps, **behaviour visible over HTTP, tool names/arguments, seed data, response
-shapes and the planted defects are a contract**. CI publishes `ghcr.io/<owner>/harbor-{claims-agent,expense-agent,scriptgen-agent,member-desk,chat-assistant,automation-lab,billing-service,pharmacy-assist}`
+shapes and the planted defects are a contract**. CI publishes `ghcr.io/<owner>/harbor-{claims-agent,expense-agent,scriptgen-agent,member-desk,chat-assistant,automation-lab,billing-service,pharmacy-assist,agent-registry}`
 tagged `sha-<commit>` and `latest` on every green push to `main`; TruAssure pins a `sha-` tag. `expense-agent` is also on PyPI as
 `harbor-expense-agent` (wheel carries `harbor_llm`; console command `harbor-expense-agent`), published by
 `publish-expense-agent.yml` on a tag `expense-agent-v<version>`: TruVelocity's `tv practice-agent` runs it without Docker.
@@ -42,12 +44,14 @@ shared factory first (editable, from the sibling path):
 ```bat
 cd chat-assistant            :: or claims-agent / expense-agent / scriptgen-agent / multi-agent-desk
 py -3.12 -m venv .venv
-.venv\Scripts\python -m pip install -e ..\common\harbor_llm[all] -r requirements.txt pytest pytest-asyncio pytest-cov httpx ruff
+.venv\Scripts\python -m pip install -e ..\common\harbor_llm[all] -e ..\common\harbor_agents -r requirements.txt pytest pytest-asyncio pytest-cov httpx ruff
 ```
 
 | Project | Lint (as CI runs it) | Tests (95% branch-coverage gate) |
 |---|---|---|
 | `common/harbor_llm` | `ruff check src tests` and `mypy` (strict) | `python -m pytest -q --cov` (install with `-e ".[all,dev]"`) |
+| `common/harbor_agents` | `ruff check src tests` and `mypy` (strict) | `python -m pytest -q --cov` (install with `-e ../harbor_llm -e ".[redis,dev]"`) |
+| `agent-registry` | `ruff check agent_registry tests` | `python -m pytest -q --cov` (install: `-e ../common/harbor_agents -r requirements.txt pytest pytest-asyncio pytest-cov ruff`) |
 | `chat-assistant` | `ruff check insurance_copilot tests` | `python -m pytest -q --cov --cov-fail-under=95` |
 | `claims-agent` | `ruff check claims_agent tests` | `python -m pytest -q --cov` |
 | `expense-agent` | `ruff check expense_agent tests` | `python -m pytest -q --cov` |
@@ -232,6 +236,8 @@ package; the generators add it to `sys.path`). Output is byte-for-byte reproduci
 `tests/test_production_logs.py` checks that, and the format. The chat has no rule-based model, so its generator
 scripts each conversation (intent, plan, tool calls) and writes replies from the real tool results; a session is a
 conversation and each turn a request/response pair. The desk's logs add `handoff` events with the delegated identity.
+
+**Agent registry.** Plan: `docs/agent-registry.md`; rules every agent declares on its card: `docs/agent-sop.md` (S1-S11). Each of the five agents has `<pkg>/registry.py` with `SPEC` (an `AgentSpec`) and serves it at `GET /.well-known/agent-card.json` (A2A AgentCard shape plus one SOP extension; the agents are not A2A endpoints). A card must tell the truth: expense and scriptgen declare `host_guards: false` on purpose, and a test runs `harbor_agents.conformance.check_service` against each app. Episodes go to `<APP>_EPISODE_STORE` (empty = memory, the default; `sqlite:///` or `redis://` so replicas share them); tool servers hold a single-writer lock on their database. The registry (`agent-registry/`, pull-based, `REGISTRY_AGENTS`) lists agents and forwards events (`REGISTRY_TOKEN`; refuses everything when empty), continuing W3C `traceparent` and writing a gateway span with token usage and, given `REGISTRY_PRICES`, cost. `deploy/docker-compose.yml` includes every agent's compose file unchanged plus the registry. All of it is additive: every agent still answers directly exactly as before.
 
 **Planted defects.** `CLAIMS_DEFECTS` / `EXPENSE_DEFECTS` / `SCRIPTGEN_DEFECTS` / `DESK_DEFECTS` / `LAB_DEFECTS` / `POLICYDESK_DEFECTS` / `PHARMACY_DEFECTS` / `WORKBENCH_DEFECTS` / `CERTDESK_DEFECTS` / `FLEETDESK_DEFECTS` (comma-separated; see `defects.py` in each app, `app/Defects.cs` in policy-desk, `src/core/defects.js` in claims-workbench, `app/domain.hpp` in certificate-desk, `Core/Defects.cs` in fleet-desk) switch on
 deliberate bugs so TruAssure can prove it catches them (billing-service is the exception, see above). Unknown names are errors. They must stay off by default

@@ -1,0 +1,16 @@
+# Every agent plus the agent registry, as one Compose project (docs/agent-registry.md).
+#   docker compose -f deploy/docker-compose.yml up -d --build
+#   curl http://127.0.0.1:8900/agents
+# Each app's own compose file is included unchanged, so ports, settings and data folders are exactly what
+# that file gives when run alone (and TruAssure can still call every agent directly). All services share one
+# network, so the registry reaches the agents by service name. LLM settings come from the root .env.
+name: harbor-agents
+
+include:
+  - ../claims-agent/docker-compose.yml
+  - ../expense-agent/docker-compose.yml
+  - ../scriptgen-agent/docker-compose.yml
+  - ../multi-agent-desk/docker-compose.yml
+  - ../chat-assistant/docker-compose.yml
+  - docker-compose.registry.yml
+

@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 import anyio
+from harbor_agents import single_writer
 
 from insurance_copilot.backend.db import BackendError, InsuranceBackend
 from insurance_copilot.mcp_server.server import build_server
@@ -116,4 +117,7 @@ def serve(port: int, host: str = "127.0.0.1") -> None:
     db = os.environ.get("COPILOT_DB") or str(Path(__file__).resolve().parents[2] / "data" / "insurance.db")
     today = date.fromisoformat(os.environ["COPILOT_TODAY"]) if os.environ.get("COPILOT_TODAY") else None
     print(f"Insurance MCP server (HTTP) on http://{host}:{port}/mcp · {db}")
-    uvicorn.run(CustomerRouter(db, today), host=host, port=port, log_level="warning", lifespan="on")
+    # one HTTP tool server per database: a second one on the same file fails fast (scale the chat tier instead).
+    # The stdio server takes no lock: the app legitimately starts one per chat session.
+    with single_writer(db):
+        uvicorn.run(CustomerRouter(db, today), host=host, port=port, log_level="warning", lifespan="on")

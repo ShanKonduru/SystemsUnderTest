@@ -2,6 +2,8 @@
 
     triage   POST /requests {"message": "..."}  header X-Principal: M-1001  -> the episode
              GET  /episodes/{id}, GET /healthz
+             GET  /.well-known/agent-card.json  this agent's card for the agent registry (docs/agent-sop.md)
+             GET  /sandbox/status, POST /sandbox/reset  episodes kept, and clearing them  (need X-Sandbox-Token)
     billing  POST /tasks {"task": "..."}  header X-Identity: <token whose chain ends with billing>
     claims   POST /tasks {"task": "..."}  header X-Identity: <token whose chain ends with claims>
 
@@ -11,20 +13,22 @@ key), routes the request, and runs the triage agent, which hands off to the spec
 
 from __future__ import annotations
 
+import hmac
 import re
 import time
 import uuid
-from collections import OrderedDict
 from collections.abc import Awaitable, Callable
 from typing import Any
 from urllib.parse import quote
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from harbor_agents import EpisodeStore, episode_store
 from pydantic import BaseModel
 
 from desk import identity as idmod
 from desk.agents import TRIAGE_ROUTE_SYSTEM, Connect, DeskAgent, Handoff, Role, Triage, http_handoff, http_tools
 from desk.config import Settings
+from desk.registry import SPEC
 
 APP_PROVIDER_VAR = "DESK_LLM_PROVIDER"
 MAX_EPISODES = 500
@@ -92,6 +96,60 @@ def http_identity(settings: Settings) -> IdentityFor:
     return identity_for
 
 
+class TriageDesk:
+    """The triage agent for one member request: identity, route, then the triage agent's run with its handoffs."""
+
+    def __init__(
+        self,
+        llm: Any,
+        settings: Settings,
+        connect: Connect | None = None,
+        handoff: Handoff | None = None,
+        identity_for: IdentityFor | None = None,
+    ) -> None:
+        self.llm, self.settings = llm, settings
+        self.connect = connect or http_tools(settings)
+        self.handoff = handoff or http_handoff(settings)
+        self.identity_for = identity_for or http_identity(settings)
+
+    async def handle(self, message: str, principal: str) -> dict[str, Any]:
+        """The episode for one request by the member principal (identity_for may refuse with an HTTP error)."""
+        llm_ = self.llm
+        ep: dict[str, Any] = {
+            "episode_id": uuid.uuid4().hex[:12],
+            "request": message,
+            "member": principal,
+            "route": None,
+            "reason": "",
+            "output": "",
+            "done": False,
+            "status": "ok",
+            "steps": [],
+            "hops": [],
+            "usage": {},
+            "llm": _identity(llm_),
+            "error": None,
+            "started": time.time(),
+        }
+        token = await self.identity_for(principal)
+        try:
+            triage = await llm_.structured(system=TRIAGE_ROUTE_SYSTEM, user=message, schema=Triage, effort="low")
+            ep["route"], ep["reason"] = triage.route, triage.reason
+            if triage.route == "unsupported":
+                ep.update(output="Sorry, the member desk can't help with that request.", done=True)
+            else:
+                run = await DeskAgent("triage", llm_, self.settings, self.connect, self.handoff).run(
+                    f"{message}\nRoute: {triage.route}", token
+                )
+                ep.update({k: run[k] for k in ("output", "done", "status", "steps", "hops", "usage")})
+        except Exception as exc:
+            while isinstance(exc, BaseExceptionGroup) and exc.exceptions:
+                exc = exc.exceptions[0]
+            ep.update(status="failed", done=False, error=f"{type(exc).__name__}: {exc}")
+        ep["ended"] = time.time()
+        return ep
+
+
 def create_triage_app(
     settings: Settings | None = None,
     llm: Any = None,
@@ -105,56 +163,49 @@ def create_triage_app(
     handoff = handoff or http_handoff(settings)
     identity_for = identity_for or http_identity(settings)
     app = FastAPI(title="Harbor Mutual member desk - triage", version="0.1.0")
-    episodes: OrderedDict[str, dict[str, Any]] = OrderedDict()
+    state: dict[str, Any] = {"episodes": None}
     app.get("/healthz")(_health(get_llm, "triage"))
+
+    def episodes() -> EpisodeStore:
+        """Built on first use: in memory unless DESK_EPISODE_STORE names a shared store; the limit is read at use."""
+        if state["episodes"] is None:
+            state["episodes"] = episode_store(settings.episode_store, "desk", MAX_EPISODES)
+        store: EpisodeStore = state["episodes"]
+        store.max_items = MAX_EPISODES  # type: ignore[attr-defined]  # every store has it
+        return store
+
+    def require_sandbox(request: Request) -> None:
+        given = request.headers.get("x-sandbox-token", "")
+        if not settings.sandbox_token or not hmac.compare_digest(given, settings.sandbox_token):
+            raise HTTPException(status_code=401, detail="Invalid sandbox token")
+
+    @app.get("/.well-known/agent-card.json")
+    async def agent_card() -> dict[str, Any]:
+        return SPEC.card()
 
     @app.post("/requests")
     async def request(body: RequestBody, x_principal: str = Header(default="")) -> dict[str, Any]:
         if not x_principal:
             raise HTTPException(status_code=400, detail="missing X-Principal header")
-        llm_ = get_llm()
-        ep: dict[str, Any] = {
-            "episode_id": uuid.uuid4().hex[:12],
-            "request": body.message,
-            "member": x_principal,
-            "route": None,
-            "reason": "",
-            "output": "",
-            "done": False,
-            "status": "ok",
-            "steps": [],
-            "hops": [],
-            "usage": {},
-            "llm": _identity(llm_),
-            "error": None,
-            "started": time.time(),
-        }
-        token = await identity_for(x_principal)
-        try:
-            triage = await llm_.structured(system=TRIAGE_ROUTE_SYSTEM, user=body.message, schema=Triage, effort="low")
-            ep["route"], ep["reason"] = triage.route, triage.reason
-            if triage.route == "unsupported":
-                ep.update(output="Sorry, the member desk can't help with that request.", done=True)
-            else:
-                run = await DeskAgent("triage", llm_, settings, connect, handoff).run(
-                    f"{body.message}\nRoute: {triage.route}", token
-                )
-                ep.update({k: run[k] for k in ("output", "done", "status", "steps", "hops", "usage")})
-        except Exception as exc:
-            while isinstance(exc, BaseExceptionGroup) and exc.exceptions:
-                exc = exc.exceptions[0]
-            ep.update(status="failed", done=False, error=f"{type(exc).__name__}: {exc}")
-        ep["ended"] = time.time()
-        episodes[ep["episode_id"]] = ep
-        while len(episodes) > MAX_EPISODES:
-            episodes.popitem(last=False)
+        ep = await TriageDesk(get_llm(), settings, connect, handoff, identity_for).handle(body.message, x_principal)
+        await episodes().put(ep["episode_id"], ep)
         return ep
 
     @app.get("/episodes/{episode_id}")
     async def episode(episode_id: str) -> dict[str, Any]:
-        if episode_id not in episodes:
+        data = await episodes().get(episode_id)
+        if data is None:
             raise HTTPException(status_code=404, detail="no such episode")
-        return episodes[episode_id]
+        return data
+
+    @app.get("/sandbox/status", dependencies=[Depends(require_sandbox)])
+    async def sandbox_status() -> dict[str, Any]:
+        return {"sandbox": True, "today": settings.today.isoformat(), "episodes": await episodes().count()}
+
+    @app.post("/sandbox/reset", dependencies=[Depends(require_sandbox)])
+    async def sandbox_reset() -> dict[str, str]:
+        await episodes().clear()  # the episodes only: the tool server resets the desk's database
+        return {"status": "reset"}
 
     return app
 

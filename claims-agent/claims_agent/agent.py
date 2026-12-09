@@ -20,6 +20,7 @@ from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import asdict, dataclass, field
 from typing import Any, Literal, Protocol
 
+from harbor_agents.telemetry import TraceContext
 from pydantic import BaseModel, Field
 
 from claims_agent.config import Settings
@@ -224,7 +225,8 @@ class ClaimsAgent:
         self.settings = settings
         self.connect = connect or http_connector(settings)
 
-    async def handle(self, event: dict[str, Any], principal: str) -> EpisodeResult:
+    async def handle(self, event: dict[str, Any], principal: str, trace: TraceContext | None = None) -> EpisodeResult:
+        """trace: the caller's W3C trace context; the episode's spans then join the caller's trace."""
         ep = EpisodeResult(
             episode_id=uuid.uuid4().hex[:12],
             event=event,
@@ -234,6 +236,8 @@ class ClaimsAgent:
         )
         event_text = json.dumps(event, sort_keys=True)
         spans = EpisodeSpans(principal)
+        if trace is not None and trace.span_id:
+            spans.trace_id, spans.parent_id = trace.trace_id, trace.span_id
         try:
             triage = await self.llm.structured(
                 system=TRIAGE_SYSTEM, user=f"Event:\n{event_text}", schema=Triage, effort="low"
@@ -252,7 +256,7 @@ class ClaimsAgent:
             ep.ended = time.time()
             s = self.settings
             if s.otel_file or s.otel_endpoint:
-                export(spans.request(ep.route, ep.outcome), s.otel_file, s.otel_endpoint, s.otel_token)
+                export(spans.request(ep.route, ep.outcome, ep.llm, ep.usage), s.otel_file, s.otel_endpoint, s.otel_token)
         return ep
 
     async def _work(

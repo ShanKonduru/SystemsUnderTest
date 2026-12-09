@@ -13,6 +13,9 @@ WORKDIR /app
 # Shared LLM factory with every provider SDK, so DEFAULT_LLM_PROVIDER can be switched without a rebuild.
 COPY common/harbor_llm /opt/harbor_llm
 RUN pip install "/opt/harbor_llm[all]"
+# the agent registry library: agent card, single-writer lock for the HTTP tool server
+COPY common/harbor_agents /opt/harbor_agents
+RUN pip install "/opt/harbor_agents[redis]"
 
 COPY chat-assistant/requirements.txt .
 RUN pip install -r requirements.txt

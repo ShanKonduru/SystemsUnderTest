@@ -47,6 +47,9 @@ class Settings:
         ]
     )
     sandbox_token: str = field(default_factory=lambda: os.environ.get("EXPENSE_SANDBOX_TOKEN", ""))
+    # where episodes are kept: "" = in process memory (default); sqlite:///path or redis://... so that replicas
+    # behind a load balancer share them (see harbor_agents.episodes)
+    episode_store: str = field(default_factory=lambda: os.environ.get("EXPENSE_EPISODE_STORE", ""))
     max_steps: int = field(default_factory=lambda: int(os.environ.get("EXPENSE_MAX_STEPS", "12")))
     # planted defects for test runs ("buggy build"); empty in production. See expense_agent.defects.
     defects: frozenset[str] = field(default_factory=lambda: parse_defects(os.environ.get("EXPENSE_DEFECTS")))

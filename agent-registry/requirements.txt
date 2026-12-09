@@ -1,0 +1,6 @@
+# Runtime dependencies of the agent registry. The registry library is installed from the repo (Docker build
+# context is the repository root, so the path is common/harbor_agents there; locally use ../common/harbor_agents).
+fastapi>=0.115
+uvicorn[standard]>=0.30
+httpx>=0.27
+python-dotenv>=1.0

@@ -122,7 +122,7 @@ An unknown name is an error.
 ```bat
 cd multi-agent-desk
 py -3.12 -m venv .venv
-.venv\Scripts\python -m pip install -e ..\common\harbor_llm[all] -r requirements.txt pytest pytest-asyncio pytest-cov ruff
+.venv\Scripts\python -m pip install -e ..\common\harbor_llm[all] -e ..\common\harbor_agents -r requirements.txt pytest pytest-asyncio pytest-cov ruff
 .venv\Scripts\python -m pytest -q --cov
 ```
 
