@@ -1,0 +1,25 @@
+{
+  "schema": "refox.scenario/1",
+  "id": "FN-LOWPERF",
+  "version": "1.0.0",
+  "seed": 6000,
+  "fs_hz": 50,
+  "tags": [
+    "perfusion"
+  ],
+  "description": "Perfusion index falls from 2 % to 0.3 % at SpO2 92 %",
+  "segments": [
+    {
+      "duration_s": 15,
+      "spo2": 92,
+      "pr_bpm": 70,
+      "perfusion_index": 2.0
+    },
+    {
+      "duration_s": 30,
+      "spo2": 92,
+      "pr_bpm": 70,
+      "perfusion_index": 0.3
+    }
+  ]
+}

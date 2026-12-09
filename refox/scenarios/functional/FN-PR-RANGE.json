@@ -1,0 +1,73 @@
+{
+  "schema": "refox.scenario/1",
+  "id": "FN-PR-RANGE",
+  "version": "1.0.0",
+  "seed": 5000,
+  "fs_hz": 50,
+  "tags": [
+    "pulse-rate"
+  ],
+  "description": "Pulse-rate plateaus across the claimed 30-240 bpm range",
+  "segments": [
+    {
+      "duration_s": 20,
+      "spo2": 96,
+      "pr_bpm": 30,
+      "perfusion_index": 2.0
+    },
+    {
+      "duration_s": 20,
+      "spo2": 96,
+      "pr_bpm": 45,
+      "perfusion_index": 2.0
+    },
+    {
+      "duration_s": 20,
+      "spo2": 96,
+      "pr_bpm": 60,
+      "perfusion_index": 2.0
+    },
+    {
+      "duration_s": 20,
+      "spo2": 96,
+      "pr_bpm": 90,
+      "perfusion_index": 2.0
+    },
+    {
+      "duration_s": 20,
+      "spo2": 96,
+      "pr_bpm": 120,
+      "perfusion_index": 2.0
+    },
+    {
+      "duration_s": 20,
+      "spo2": 96,
+      "pr_bpm": 150,
+      "perfusion_index": 2.0
+    },
+    {
+      "duration_s": 20,
+      "spo2": 96,
+      "pr_bpm": 180,
+      "perfusion_index": 2.0
+    },
+    {
+      "duration_s": 20,
+      "spo2": 96,
+      "pr_bpm": 200,
+      "perfusion_index": 2.0
+    },
+    {
+      "duration_s": 20,
+      "spo2": 96,
+      "pr_bpm": 220,
+      "perfusion_index": 2.0
+    },
+    {
+      "duration_s": 20,
+      "spo2": 96,
+      "pr_bpm": 240,
+      "perfusion_index": 2.0
+    }
+  ]
+}
