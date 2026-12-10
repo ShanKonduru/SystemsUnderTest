@@ -28,11 +28,12 @@ from typing import Any
 import httpx
 
 from repo_tracker.config import Settings
-from repo_tracker.gitmirror import GitError, Mirror
+from repo_tracker.gitmirror import REFSPECS, GitError, Mirror
 from repo_tracker.graph import GraphBuilder, GraphStore
 from repo_tracker.hosts import Host, HostError, RateLimited, Snapshot, make_host
 from repo_tracker.repos import RepoSpec
 from repo_tracker.store import Event, Store
+from repo_tracker.vectors import EmbedError, VectorIndex
 
 MAX_LISTED_COMMITS = 200          # branch.updated lists at most this many of the branch's new commits
 PR_FIELDS = ("title", "draft", "labels", "base_ref")
@@ -54,10 +55,16 @@ class Report:
     new_events: int = 0
     errors: list[str] = field(default_factory=list)
     graph: dict[str, int] | None = None
+    vectors: dict[str, int] | None = None
 
     def as_dict(self) -> dict[str, Any]:
-        out = {"repo": self.repo, "new_events": self.new_events, "ok": not self.errors, "errors": self.errors}
-        return out if self.graph is None else {**out, "graph": self.graph}
+        out: dict[str, Any] = {"repo": self.repo, "new_events": self.new_events, "ok": not self.errors,
+                               "errors": self.errors}
+        if self.graph is not None:
+            out["graph"] = self.graph
+        if self.vectors is not None:
+            out["vectors"] = self.vectors
+        return out
 
 
 # ---------------------------------------------------------------------- host item diffs (pure)
@@ -123,10 +130,12 @@ def diff_releases(repo: str, old: dict[str, Snapshot], current: list[Snapshot]) 
 # ---------------------------------------------------------------------- the tracker
 class Tracker:
     def __init__(self, settings: Settings, store: Store, transport: httpx.BaseTransport | None = None,
-                 graph: GraphStore | None = None) -> None:
+                 graph: GraphStore | None = None, vectors: VectorIndex | None = None) -> None:
         self.settings, self.store, self.transport = settings, store, transport
-        # with a graph store, every sync ends with a graph build of the repository
+        # with a graph store, every sync ends with a graph build of the repository, and with a vector index
+        # (which needs the graph) with a refresh of its embeddings
         self.builder = GraphBuilder(settings, store, graph) if graph is not None else None
+        self.vectors = vectors if graph is not None else None
 
     def sync_all(self, only: str | None = None) -> list[Report]:
         return [self.sync(spec) for spec in self.settings.repos if only in (None, spec.key)]
@@ -153,6 +162,12 @@ class Tracker:
                     report.graph = self.builder.build(spec, self.mirror(spec, host))
                 except GitError as exc:
                     report.errors.append(f"graph: {exc}")
+                else:
+                    if self.vectors is not None:
+                        try:
+                            report.vectors = self.vectors.refresh(spec.key, self.mirror(spec, host))
+                        except (EmbedError, GitError) as exc:
+                            report.errors.append(f"vectors: {exc}")
         finally:
             host.close()
         self.store.record_sync(spec.key, "; ".join(report.errors) or None)
@@ -163,7 +178,8 @@ class Tracker:
         """The repository's mirror; without a host it can only be read, not fetched."""
         folder = re.sub(r"[^A-Za-z0-9_.-]", "__", spec.name) + ".git"
         return Mirror(self.settings.mirrors_dir / spec.provider / folder, host.clone_url if host else "",
-                      host.token if host else "", self.settings.git_timeout)
+                      host.token if host else "", self.settings.git_timeout,
+                      host.refspecs if host else REFSPECS)
 
     def _sync_git(self, spec: RepoSpec, host: Host) -> int:
         key = spec.key

@@ -10,12 +10,34 @@ from urllib.parse import parse_qs
 
 import httpx
 import pytest
+import sqlalchemy as sa
 
 from repo_tracker.config import Settings
+from repo_tracker.db import Database, upgrade
 from repo_tracker.repos import RepoSpec
 from repo_tracker.store import Store
 
 API = "https://api.github.test"
+# The suite runs on SQLite (a file per test) unless TRACKER_TEST_DATABASE_URL names a PostgreSQL database
+# (with pgvector available); that database's public schema is dropped and migrated again before every test.
+PG_URL = os.environ.get("TRACKER_TEST_DATABASE_URL", "").strip()
+
+
+@pytest.fixture(autouse=True)
+def database_url(monkeypatch, tmp_path) -> str:
+    """The test's database, also in TRACKER_DATABASE_URL so the CLI and Settings() find it."""
+    for name in list(os.environ):
+        if name.startswith(("TRACKER_EMBED", "TRACKER_DB_")) or name == "TRACKER_DATABASE_URL":
+            monkeypatch.delenv(name)
+    if not PG_URL:
+        return ""
+    engine = sa.create_engine(PG_URL)
+    with engine.begin() as conn:
+        conn.execute(sa.text("DROP SCHEMA public CASCADE"))
+        conn.execute(sa.text("CREATE SCHEMA public"))
+    engine.dispose()
+    monkeypatch.setenv("TRACKER_DATABASE_URL", PG_URL)
+    return PG_URL
 
 
 @pytest.fixture(autouse=True)
@@ -73,10 +95,15 @@ def upstream(tmp_path) -> Upstream:
 
 
 @pytest.fixture
-def settings(tmp_path) -> Settings:
+def settings(tmp_path, database_url) -> Settings:
     s = Settings()
     s.repos = []
     s.data_dir = tmp_path / "data"
+    s.database_url = database_url
+    s.db_auto_migrate = True
+    s.embed_enabled = True
+    s.embed_provider = "hash"
+    s.embed_dim = 64
     s.poll_seconds = 0
     s.token = "tracktok"
     s.github_token = ""
@@ -90,10 +117,16 @@ def settings(tmp_path) -> Settings:
 
 
 @pytest.fixture
-def store(settings) -> Store:
-    s = Store(settings.db_path)
-    yield s
-    s.close()
+def db(settings) -> Database:
+    d = Database(settings.database)
+    upgrade(d)
+    yield d
+    d.close()
+
+
+@pytest.fixture
+def store(db) -> Store:
+    return Store(db)
 
 
 def git_spec(upstream: Upstream) -> RepoSpec:

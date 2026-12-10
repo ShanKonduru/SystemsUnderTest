@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 from repo_tracker.config import Settings
+from repo_tracker.db import Database, upgrade
 from repo_tracker.repos import RepoSpec, parse_repo, parse_repos
 from repo_tracker.store import Event, Store
 
@@ -15,6 +16,8 @@ from repo_tracker.store import Event, Store
     ("git:D:/repos/legacy.git", RepoSpec("git", "legacy", "D:/repos/legacy.git")),
     ("git:git@example.com:team/legacy.git", RepoSpec("git", "legacy", "git@example.com:team/legacy.git")),
     ("git:https://example.com/team/legacy/", RepoSpec("git", "legacy", "https://example.com/team/legacy/")),
+    ("clone:/sources/agentic-sdlc-platform", RepoSpec("clone", "agentic-sdlc-platform",
+                                                      "/sources/agentic-sdlc-platform")),
 ])
 def test_parse_repo(text, expected):
     assert parse_repo(text) == expected
@@ -102,10 +105,12 @@ def test_store_transaction_rolls_back(store):
     assert store.count() == 1
 
 
-def test_store_reopens_existing_file(settings):
-    first = Store(settings.db_path)
-    first.append([Event("r", "k", "s")])
+def test_store_reopens_existing_database(settings):
+    first = Database(settings.database)
+    upgrade(first)
+    Store(first).append([Event("r", "k", "s")])
     first.close()
-    again = Store(settings.db_path)
-    assert again.count() == 1
+    again = Database(settings.database)
+    upgrade(again)                       # already at head: nothing to do
+    assert Store(again).count() == 1
     again.close()

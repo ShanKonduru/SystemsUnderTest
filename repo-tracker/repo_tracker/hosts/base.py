@@ -13,7 +13,10 @@ Times are ISO-8601 UTC strings ("2026-11-27T15:16:22Z"). None from a listing mea
 
 from __future__ import annotations
 
+import subprocess
 from typing import Any
+
+from repo_tracker.gitmirror import CLONE_REFSPECS, REFSPECS
 
 Snapshot = dict[str, Any]
 
@@ -30,6 +33,7 @@ class Host:
     """A git-only host: a remote to mirror and nothing else."""
 
     provider = "git"
+    refspecs: tuple[str, ...] = REFSPECS
 
     def __init__(self, clone_url: str, token: str = "") -> None:
         self.clone_url = clone_url
@@ -53,3 +57,17 @@ class Host:
 
     def close(self) -> None:
         return None
+
+
+class CloneHost(Host):
+    """A local working copy: mirror its origin's branches (see repos.py, clone:)."""
+
+    provider = "clone"
+    refspecs = CLONE_REFSPECS
+
+    def default_branch(self) -> str | None:
+        """origin/HEAD of the working copy, e.g. "main" (None: ask git for the checked-out branch instead)."""
+        proc = subprocess.run(["git", "-C", self.clone_url, "symbolic-ref", "--quiet", "--short",
+                               "refs/remotes/origin/HEAD"], capture_output=True, text=True, check=False)
+        name = proc.stdout.strip()
+        return name.split("/", 1)[1] if proc.returncode == 0 and "/" in name else None

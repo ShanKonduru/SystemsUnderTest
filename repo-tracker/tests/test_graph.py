@@ -27,10 +27,8 @@ V1 = {
 
 
 @pytest.fixture
-def graph(settings):
-    g = GraphStore(settings.graph_db_path)
-    yield g
-    g.close()
+def graph(db):
+    return GraphStore(db)
 
 
 @pytest.fixture

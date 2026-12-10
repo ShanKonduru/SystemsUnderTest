@@ -1,7 +1,7 @@
 [project]
 name = "harbor-repo-tracker"
 version = "0.1.0"
-description = "Tracks git repositories (commits, branches, tags, merges, pull requests, issues, releases) into an append-only event log."
+description = "Tracks git repositories (commits, branches, tags, merges, pull requests, issues, releases) into an append-only event log, a versioned code graph and a vector index."
 requires-python = ">=3.11"
 
 [tool.pytest.ini_options]
@@ -13,6 +13,8 @@ pythonpath = ["."]
 [tool.coverage.run]
 branch = true
 source = ["repo_tracker"]
+# env.py runs inside Alembic; the PostgreSQL-only paths are covered by the suite's PostgreSQL run in CI
+omit = ["repo_tracker/migrations/env.py"]
 
 [tool.coverage.report]
 fail_under = 95

@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from harbor_agents.lock import SingleWriterError, single_writer
 
 from repo_tracker.__main__ import main
+from repo_tracker.db.migrate import head
 from repo_tracker.service import create_app
 
 AUTH = {"Authorization": "Bearer tracktok"}
@@ -26,9 +27,11 @@ def tracked(settings, upstream):
 
 
 def test_service_sync_and_read_the_log(tracked):
+    dialect = "postgresql" if tracked.database_url else "sqlite"
     with TestClient(create_app(tracked)) as client:
         assert client.get("/healthz").json() == {"status": "ok", "version": "0.1.0", "repos": 1, "last_seq": 0,
-                                                 "syncing": False}
+                                                 "syncing": False, "vectors": "hash-64",
+                                                 "database": {"dialect": dialect, "revision": head()}}
         assert client.get("/repos/git:widgets").json()["last_sync_at"] is None
 
         assert client.post("/sync").status_code == 401
@@ -36,7 +39,8 @@ def test_service_sync_and_read_the_log(tracked):
         assert client.post("/sync?repo=git:other", headers=AUTH).status_code == 404
         reports = client.post("/sync?repo=git:widgets", headers=AUTH).json()["reports"]
         assert reports == [{"repo": "git:widgets", "new_events": 5, "ok": True, "errors": [],
-                            "graph": {"events": 5, "revisions": 1}}]
+                            "graph": {"events": 5, "revisions": 1},
+                            "vectors": {"documents": 2, "embedded": 2, "deleted": 0}}]
         assert client.post("/sync", headers={"X-Tracker-Token": "tracktok"}).json()["reports"][0]["new_events"] == 0
 
         page = client.get("/events", params={"limit": 2}).json()

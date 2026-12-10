@@ -6,8 +6,15 @@ python -m repo_tracker events [--after N] [--repo KEY] [--kind K] [--limit N]   
 python -m repo_tracker repos                                      the tracked repositories and their last sync
 
 python -m repo_tracker graph build [--repo KEY]                   build the graph from the log and mirrors (no fetch)
+python -m repo_tracker graph reset [--repo KEY]                   empty the graph (the next build replays the log)
 python -m repo_tracker graph stats|find|symbol|callers|callees|tests|file|changes|commit|pull|issue|release ...
                                                                   ask the graph; prints JSON (see --help of each)
+
+python -m repo_tracker search "text" [--repo KEY] [--kind symbol,issue] [--limit N]   similarity search
+python -m repo_tracker vectors stats|refresh [--repo KEY]|clear [--repo KEY] [--model NAME]
+
+python -m repo_tracker db upgrade [REV] | downgrade REV | current | history | revision -m MSG [--autogenerate]
+                                                                  Alembic on TRACKER_DATABASE_URL
 """
 
 from __future__ import annotations
@@ -19,11 +26,12 @@ from typing import Any
 
 from harbor_agents.lock import single_writer
 
+from repo_tracker.components import Components, open_components
 from repo_tracker.config import Settings
-from repo_tracker.graph import GraphBuilder, GraphQuery, GraphStore, NotFound
+from repo_tracker.graph import GraphBuilder, GraphQuery, NotFound
 from repo_tracker.repos import RepoSpec
-from repo_tracker.store import Store
 from repo_tracker.sync import Tracker
+from repo_tracker.vectors import KINDS
 
 QUESTIONS: dict[str, tuple[list[str], Any]] = {
     # name: (arguments, how to ask)
@@ -60,6 +68,8 @@ def _parser() -> argparse.ArgumentParser:
                                                                                          required=True)
     build = graph.add_parser("build", help="build from the log and the mirrors, without fetching")
     build.add_argument("--repo")
+    reset = graph.add_parser("reset", help="empty the graph; the next build replays the event log")
+    reset.add_argument("--repo")
     for name, (args, _) in QUESTIONS.items():
         q = graph.add_parser(name)
         for arg in args:
@@ -69,6 +79,28 @@ def _parser() -> argparse.ArgumentParser:
         if name == "find":
             q.add_argument("--kind")
             q.add_argument("--limit", type=int, default=50)
+    search = sub.add_parser("search", help="similarity search over the embedded graph")
+    search.add_argument("q")
+    search.add_argument("--repo")
+    search.add_argument("--kind", help=f"comma-separated: {','.join(KINDS)}")
+    search.add_argument("--limit", type=int, default=10)
+    vectors = sub.add_parser("vectors", help="the vector index").add_subparsers(dest="action", required=True)
+    vectors.add_parser("stats", help="embedded documents by repository, model and kind")
+    refresh = vectors.add_parser("refresh", help="embed what changed, from the graph (no fetch)")
+    refresh.add_argument("--repo")
+    clear = vectors.add_parser("clear", help="delete embeddings (all, or of one repository or model)")
+    clear.add_argument("--repo")
+    clear.add_argument("--model")
+    db = sub.add_parser("db", help="database migrations (Alembic)").add_subparsers(dest="action", required=True)
+    up = db.add_parser("upgrade", help="migrate to a revision (default: head)")
+    up.add_argument("revision", nargs="?", default="head")
+    down = db.add_parser("downgrade", help="migrate back to a revision (base = empty)")
+    down.add_argument("revision")
+    db.add_parser("current", help="the database's revision")
+    db.add_parser("history", help="every migration")
+    rev = db.add_parser("revision", help="write a new migration (after changing repo_tracker/db/schema.py)")
+    rev.add_argument("-m", "--message", required=True)
+    rev.add_argument("--autogenerate", action="store_true", help="diff the database against schema.py")
     return parser
 
 
@@ -83,28 +115,81 @@ def _spec(settings: Settings, key: str | None) -> RepoSpec:
 
 
 def _graph(settings: Settings, args: argparse.Namespace) -> int:
-    store = Store(settings.db_path)
-    graph = GraphStore(settings.graph_db_path)
-    tracker = Tracker(settings, store)
+    parts = open_components(settings, graph=True, vectors=False)
+    assert parts.graph is not None
+    tracker = Tracker(settings, parts.store)
     try:
-        if args.question == "build":
+        if args.question in ("build", "reset"):
             specs = [_spec(settings, args.repo)] if args.repo else settings.repos
             with single_writer(settings.db_path):
-                builder = GraphBuilder(settings, store, graph)
+                if args.question == "reset":
+                    for spec in specs:
+                        parts.graph.clear(spec.key)
+                        print(json.dumps({"repo": spec.key, "reset": True}))
+                    return 0
+                builder = GraphBuilder(settings, parts.store, parts.graph)
                 for spec in specs:
                     print(json.dumps({"repo": spec.key, **builder.build(spec, tracker.mirror(spec))}))
             return 0
         spec = _spec(settings, args.repo)
         try:
-            answer = QUESTIONS[args.question][1](GraphQuery(graph, tracker.mirror(spec)), spec.key, args)
+            answer = QUESTIONS[args.question][1](GraphQuery(parts.graph, tracker.mirror(spec)), spec.key, args)
         except NotFound as exc:
             print(str(exc), file=sys.stderr)
             return 2
         print(json.dumps(answer, indent=2))
         return 0
     finally:
-        graph.close()
-        store.close()
+        parts.close()
+
+
+def _vectors(settings: Settings, args: argparse.Namespace) -> int:
+    parts: Components = open_components(settings, graph=True, vectors=True)
+    index = parts.vectors
+    assert index is not None
+    try:
+        if args.command == "search":
+            kinds = [k for k in (args.kind or "").split(",") if k] or None
+            for hit in index.search(args.q, args.repo, kinds, args.limit):
+                print(json.dumps(hit))
+        elif args.action == "stats":
+            print(json.dumps({"model": index.model, "counts": index.stats()}, indent=2))
+        elif args.action == "refresh":
+            specs = [_spec(settings, args.repo)] if args.repo else settings.repos
+            tracker = Tracker(settings, parts.store)
+            with single_writer(settings.db_path):
+                for spec in specs:
+                    print(json.dumps({"repo": spec.key, **index.refresh(spec.key, tracker.mirror(spec))}))
+        else:
+            with single_writer(settings.db_path):
+                print(json.dumps({"deleted": index.clear(args.repo, args.model)}))
+        return 0
+    finally:
+        parts.close()
+
+
+def _db(settings: Settings, args: argparse.Namespace) -> int:
+    from alembic import command
+
+    from repo_tracker.db import Database
+    from repo_tracker.db.migrate import alembic_config, current
+
+    db = Database(settings.database)
+    try:
+        cfg = alembic_config(db)
+        if args.action == "upgrade":
+            command.upgrade(cfg, args.revision)
+        elif args.action == "downgrade":
+            command.downgrade(cfg, args.revision)
+        elif args.action == "history":
+            command.history(cfg)
+        elif args.action == "revision":
+            command.revision(cfg, message=args.message, autogenerate=args.autogenerate)
+        print(json.dumps({"database": db.engine.url.render_as_string(hide_password=True),
+                          "revision": current(db)}))
+        return 0
+    finally:
+        db.close()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -120,32 +205,33 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "graph":
         return _graph(settings, args)
+    if args.command in ("search", "vectors"):
+        return _vectors(settings, args)
+    if args.command == "db":
+        return _db(settings, args)
     if args.command == "sync":
         if args.repo and args.repo not in {s.key for s in settings.repos}:
             print(f"{args.repo} is not tracked (TRACKER_REPOS)", file=sys.stderr)
             return 2
         with single_writer(settings.db_path):
-            store = Store(settings.db_path)
-            graph = GraphStore(settings.graph_db_path) if settings.graph_enabled else None
+            parts = open_components(settings)
             try:
-                reports = Tracker(settings, store, graph=graph).sync_all(args.repo)
+                reports = Tracker(settings, parts.store, graph=parts.graph, vectors=parts.vectors).sync_all(args.repo)
             finally:
-                store.close()
-                if graph is not None:
-                    graph.close()
+                parts.close()
         for report in reports:
             print(json.dumps(report.as_dict()))
         return 0 if all(not r.errors for r in reports) else 1
-    store = Store(settings.db_path)
+    parts = open_components(settings, graph=False)
     try:
         if args.command == "events":
-            for event in store.events(args.after, args.repo, args.kind, args.limit):
+            for event in parts.store.events(args.after, args.repo, args.kind, args.limit):
                 print(json.dumps(event))
         else:
-            for row in store.repos():
+            for row in parts.store.repos():
                 print(json.dumps(row))
     finally:
-        store.close()
+        parts.close()
     return 0
 
 

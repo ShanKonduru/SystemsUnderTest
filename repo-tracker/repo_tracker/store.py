@@ -1,11 +1,4 @@
-"""The tracker's SQLite record: the append-only event log, and the state it diffs against.
-
-events      one row per thing that happened (seq is the consumers' cursor; id makes appends idempotent)
-repos       each tracked repository and how its last sync went
-refs        the branch and tag tips seen at the last sync
-items       the last snapshot of each pull request, issue and release
-cursors     where each host listing resumes (e.g. the newest updated_at seen)
-http_cache  ETag and body of conditional GETs (a 304 costs no API quota)
+"""The tracker's record: the append-only event log, and the state it diffs against (tables in db/schema.py).
 
 State changes and the events they produce are written in one transaction, so a crash between the two cannot
 lose an event; re-running a sync recomputes the same event ids and the duplicates are dropped.
@@ -15,65 +8,16 @@ from __future__ import annotations
 
 import hashlib
 import json
-import sqlite3
-import threading
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import Any
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS events (
-    seq         INTEGER PRIMARY KEY AUTOINCREMENT,
-    id          TEXT NOT NULL UNIQUE,
-    repo        TEXT NOT NULL,
-    kind        TEXT NOT NULL,
-    subject     TEXT NOT NULL,
-    occurred_at TEXT,
-    observed_at TEXT NOT NULL,
-    payload     TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS events_repo ON events (repo, seq);
-CREATE INDEX IF NOT EXISTS events_kind ON events (kind, seq);
-CREATE TABLE IF NOT EXISTS repos (
-    key            TEXT PRIMARY KEY,
-    provider       TEXT NOT NULL,
-    name           TEXT NOT NULL,
-    location       TEXT NOT NULL,
-    default_branch TEXT,
-    added_at       TEXT NOT NULL,
-    last_sync_at   TEXT,
-    last_ok_at     TEXT,
-    last_error     TEXT
-);
-CREATE TABLE IF NOT EXISTS refs (
-    repo TEXT NOT NULL,
-    ref  TEXT NOT NULL,
-    sha  TEXT NOT NULL,
-    PRIMARY KEY (repo, ref)
-);
-CREATE TABLE IF NOT EXISTS items (
-    repo     TEXT NOT NULL,
-    kind     TEXT NOT NULL,
-    key      TEXT NOT NULL,
-    snapshot TEXT NOT NULL,
-    PRIMARY KEY (repo, kind, key)
-);
-CREATE TABLE IF NOT EXISTS cursors (
-    repo  TEXT NOT NULL,
-    name  TEXT NOT NULL,
-    value TEXT NOT NULL,
-    PRIMARY KEY (repo, name)
-);
-CREATE TABLE IF NOT EXISTS http_cache (
-    url  TEXT PRIMARY KEY,
-    etag TEXT NOT NULL,
-    body TEXT NOT NULL
-);
-"""
+from repo_tracker.db import Database, Rec
+from repo_tracker.db import schema as t
 
+APPEND_CHUNK = 500
 
 def now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
@@ -95,50 +39,41 @@ class Event:
 
 
 class Store:
-    def __init__(self, path: str | Path) -> None:
-        self.path = Path(path)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self._db = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None)
-        self._db.row_factory = sqlite3.Row
-        self._lock = threading.RLock()
-        with self._lock:
-            self._db.execute("PRAGMA journal_mode=WAL")
-            self._db.executescript(SCHEMA)
-
-    def close(self) -> None:
-        with self._lock:
-            self._db.close()
+    def __init__(self, db: Database) -> None:
+        self.db = db
 
     @contextmanager
     def transaction(self) -> Iterator[None]:
-        with self._lock:
-            self._db.execute("BEGIN IMMEDIATE")
-            try:
-                yield
-            except BaseException:
-                self._db.execute("ROLLBACK")
-                raise
-            self._db.execute("COMMIT")
+        with self.db.transaction():
+            yield
 
-    def _all(self, sql: str, args: Iterable[Any] = ()) -> list[sqlite3.Row]:
-        with self._lock:
-            return self._db.execute(sql, tuple(args)).fetchall()
+    def _all(self, sql: str, args: Iterable[Any] = ()) -> list[Rec]:
+        return self.db.all(sql, args)
 
     def _run(self, sql: str, args: Iterable[Any] = ()) -> int:
-        with self._lock:
-            return self._db.execute(sql, tuple(args)).rowcount
+        return self.db.run(sql, args)
 
     # ------------------------------------------------------------------ events
     def append(self, events: Iterable[Event]) -> int:
-        """Append events in order; returns how many were new (already-logged ids are skipped)."""
-        added, observed = 0, now()
-        for e in events:
-            # checked first, not INSERT OR IGNORE: an ignored insert would still use up a seq number
-            added += self._run(
-                "INSERT INTO events (id, repo, kind, subject, occurred_at, observed_at, payload) "
-                "SELECT ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM events WHERE id = ?)",
-                (e.id, e.repo, e.kind, e.subject, e.occurred_at, observed, json.dumps(e.payload, sort_keys=True),
-                 e.id))
+        """Append events in order; returns how many were new (already-logged ids are skipped, and use up no seq)."""
+        observed, added = now(), 0
+        pending = list(events)
+        with self.db.transaction():
+            for start in range(0, len(pending), APPEND_CHUNK):
+                chunk, rows = pending[start:start + APPEND_CHUNK], []
+                ids = [e.id for e in chunk]
+                marks = ", ".join("?" * len(ids))
+                seen = {r["id"] for r in self._all(f"SELECT id FROM events WHERE id IN ({marks})", ids)}
+                for e in chunk:
+                    if e.id in seen:
+                        continue
+                    seen.add(e.id)
+                    rows.append({"id": e.id, "repo": e.repo, "kind": e.kind, "subject": e.subject,
+                                 "occurred_at": e.occurred_at, "observed_at": observed,
+                                 "payload": json.dumps(e.payload, sort_keys=True)})
+                for row in rows:     # one at a time, in order: seq follows the order the events were given
+                    self.db.execute(t.events.insert(), row)
+                added += len(rows)
         return added
 
     def events(self, after: int = 0, repo: str | None = None, kind: str | None = None,
@@ -170,8 +105,8 @@ class Store:
     # ------------------------------------------------------------------ repositories
     def ensure_repo(self, key: str, provider: str, name: str, location: str) -> bool:
         """Register a repository; True when it is new."""
-        return self._run("INSERT OR IGNORE INTO repos (key, provider, name, location, added_at) "
-                         "VALUES (?, ?, ?, ?, ?)", (key, provider, name, location, now())) == 1
+        return self.db.insert_ignore(t.repos, [{"key": key, "provider": provider, "name": name,
+                                                 "location": location, "added_at": now()}]) == 1
 
     def set_default_branch(self, key: str, branch: str | None) -> None:
         self._run("UPDATE repos SET default_branch = ? WHERE key = ?", (branch, key))
@@ -196,9 +131,10 @@ class Store:
         return {r["ref"]: r["sha"] for r in self._all("SELECT ref, sha FROM refs WHERE repo = ?", (repo,))}
 
     def replace_refs(self, repo: str, refs: dict[str, str]) -> None:
-        self._run("DELETE FROM refs WHERE repo = ?", (repo,))
-        for ref, sha in refs.items():
-            self._run("INSERT INTO refs (repo, ref, sha) VALUES (?, ?, ?)", (repo, ref, sha))
+        with self.db.transaction():
+            self._run("DELETE FROM refs WHERE repo = ?", (repo,))
+            self.db.many("INSERT INTO refs (repo, ref, sha) VALUES (?, ?, ?)",
+                         [(repo, ref, sha) for ref, sha in refs.items()])
 
     # ------------------------------------------------------------------ host items (PRs, issues, releases)
     def items(self, repo: str, kind: str) -> dict[str, dict[str, Any]]:
@@ -206,8 +142,8 @@ class Store:
         return {r["key"]: json.loads(r["snapshot"]) for r in rows}
 
     def put_item(self, repo: str, kind: str, key: str, snapshot: dict[str, Any]) -> None:
-        self._run("INSERT OR REPLACE INTO items (repo, kind, key, snapshot) VALUES (?, ?, ?, ?)",
-                  (repo, kind, key, json.dumps(snapshot, sort_keys=True)))
+        self.db.upsert(t.items, [{"repo": repo, "kind": kind, "key": key,
+                                  "snapshot": json.dumps(snapshot, sort_keys=True)}])
 
     def delete_item(self, repo: str, kind: str, key: str) -> None:
         self._run("DELETE FROM items WHERE repo = ? AND kind = ? AND key = ?", (repo, kind, key))
@@ -218,12 +154,11 @@ class Store:
         return rows[0]["value"] if rows else None
 
     def set_cursor(self, repo: str, name: str, value: str) -> None:
-        self._run("INSERT OR REPLACE INTO cursors (repo, name, value) VALUES (?, ?, ?)", (repo, name, value))
+        self.db.upsert(t.cursors, [{"repo": repo, "name": name, "value": value}])
 
     def cached(self, url: str) -> tuple[str, Any] | None:
         rows = self._all("SELECT etag, body FROM http_cache WHERE url = ?", (url,))
         return (rows[0]["etag"], json.loads(rows[0]["body"])) if rows else None
 
     def cache(self, url: str, etag: str, body: Any) -> None:
-        self._run("INSERT OR REPLACE INTO http_cache (url, etag, body) VALUES (?, ?, ?)",
-                  (url, etag, json.dumps(body)))
+        self.db.upsert(t.http_cache, [{"url": url, "etag": etag, "body": json.dumps(body)}])

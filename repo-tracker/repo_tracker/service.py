@@ -16,8 +16,14 @@ GET  /graph/file?path=                 symbols, imports (resolved), importers, o
 GET  /graph/changes?from=&to=          symbols, files, commits and pull requests between two revisions
 GET  /graph/commit?sha=  /graph/pull?number=  /graph/issue?number=  /graph/release?tag=
 
+Vectors (TRACKER_EMBED=1, the default; refreshed after every graph build):
+GET  /search?q=&repo=&kind=&limit=     symbols, commits, pull requests, issues and releases most similar to q
+                                       (kind: one or more of symbol,commit,pull,issue,release, comma-separated)
+GET  /vectors                          how many documents each repository has embedded, by model and kind
+
 The tracker token goes in "Authorization: Bearer <TRACKER_TOKEN>" or "X-Tracker-Token"; with no token configured
-POST /sync is refused. One service per database: it holds a single-writer lock beside tracker.db.
+POST /sync is refused. One service per data folder: it holds a single-writer lock beside data/tracker.db (the lock
+file is there even when the database is PostgreSQL), and it upgrades the database to the newest migration on start.
 """
 
 from __future__ import annotations
@@ -33,10 +39,13 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from harbor_agents.lock import single_writer
 
 from repo_tracker import __version__
+from repo_tracker.components import open_components
 from repo_tracker.config import Settings
-from repo_tracker.graph import GraphQuery, GraphStore, NotFound
+from repo_tracker.db import current
+from repo_tracker.graph import GraphQuery, NotFound
 from repo_tracker.store import Store
 from repo_tracker.sync import Report, Tracker
+from repo_tracker.vectors import KINDS, EmbedError
 
 
 def create_app(settings: Settings | None = None, transport: httpx.BaseTransport | None = None) -> FastAPI:
@@ -51,11 +60,12 @@ def create_app(settings: Settings | None = None, transport: httpx.BaseTransport 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         with single_writer(settings.db_path):
-            store = Store(settings.db_path)
-            graph = GraphStore(settings.graph_db_path) if settings.graph_enabled else None
-            tracker = Tracker(settings, store, transport, graph)
+            parts = open_components(settings)
+            graph = parts.graph
+            tracker = Tracker(settings, parts.store, transport, graph, parts.vectors)
             queries = {spec.key: GraphQuery(graph, tracker.mirror(spec)) for spec in settings.repos} if graph else {}
-            state.update(store=store, tracker=tracker, lock=asyncio.Lock(), queries=queries)
+            state.update(store=parts.store, tracker=tracker, lock=asyncio.Lock(), queries=queries,
+                         vectors=parts.vectors, db=parts.db, revision=current(parts.db))
 
             async def poll() -> None:
                 while True:
@@ -70,9 +80,7 @@ def create_app(settings: Settings | None = None, transport: httpx.BaseTransport 
                     task.cancel()
                     with contextlib.suppress(asyncio.CancelledError):
                         await task
-                store.close()
-                if graph is not None:
-                    graph.close()
+                parts.close()
 
     app = FastAPI(title="Harbor repo tracker", version=__version__, lifespan=lifespan)
 
@@ -94,7 +102,9 @@ def create_app(settings: Settings | None = None, transport: httpx.BaseTransport 
     @app.get("/healthz")
     def healthz() -> dict[str, Any]:
         return {"status": "ok", "version": __version__, "repos": len(keys),
-                "last_seq": state["store"].last_seq(), "syncing": state["lock"].locked()}
+                "last_seq": state["store"].last_seq(), "syncing": state["lock"].locked(),
+                "database": {"dialect": state["db"].dialect, "revision": state["revision"]},
+                "vectors": state["vectors"].model if state["vectors"] else None}
 
     @app.get("/repos")
     def repos() -> dict[str, Any]:
@@ -117,6 +127,32 @@ def create_app(settings: Settings | None = None, transport: httpx.BaseTransport 
         if repo is not None and repo not in keys:
             raise HTTPException(404, f"{repo} is not tracked (TRACKER_REPOS)")
         return {"reports": [r.as_dict() for r in await run(repo)]}
+
+    # ------------------------------------------------------------------ vectors
+    def index() -> Any:
+        if state["vectors"] is None:
+            raise HTTPException(404, "the vector index is off (TRACKER_EMBED=0 or TRACKER_GRAPH=0)")
+        return state["vectors"]
+
+    @app.get("/search")
+    def search(q: str = Query(min_length=1), repo: str | None = None, kind: str | None = None,
+               limit: int = Query(10, ge=1, le=100)) -> dict[str, Any]:
+        vectors = index()
+        if repo is not None and repo not in keys:
+            raise HTTPException(404, f"{repo} is not tracked (TRACKER_REPOS)")
+        kinds = [k.strip() for k in kind.split(",") if k.strip()] if kind else None
+        if kinds and (bad := sorted(set(kinds) - set(KINDS))):
+            raise HTTPException(400, f"unknown kind {', '.join(bad)}: use {', '.join(KINDS)}")
+        try:
+            hits = vectors.search(q, repo, kinds, limit)
+        except EmbedError as exc:
+            raise HTTPException(502, str(exc)) from exc
+        return {"model": vectors.model, "hits": hits}
+
+    @app.get("/vectors")
+    def vector_stats() -> dict[str, Any]:
+        vectors = index()
+        return {"model": vectors.model, "counts": vectors.stats()}
 
     # ------------------------------------------------------------------ the code graph
     def ask(repo: str | None, question: Callable[[GraphQuery, str], Any]) -> Any:

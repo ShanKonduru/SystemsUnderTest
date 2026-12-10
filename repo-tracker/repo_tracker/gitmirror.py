@@ -15,6 +15,9 @@ from pathlib import Path
 from typing import Any
 
 REFSPECS = ("+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*")
+# a working copy (clone: repositories): its origin's branches become the mirror's branches; origin/HEAD is a
+# pointer, not a branch
+CLONE_REFSPECS = ("+refs/remotes/origin/*:refs/heads/*", "^refs/remotes/origin/HEAD", "+refs/tags/*:refs/tags/*")
 _RS, _US = "\x1e", "\x1f"
 # hash, parents, author, author email, author date, committer, committer email, committer date, message
 _LOG_FORMAT = _RS + _US.join(("%H", "%P", "%an", "%ae", "%aI", "%cn", "%ce", "%cI", "%B")) + _US
@@ -30,6 +33,7 @@ class Mirror:
     url: str
     token: str = ""
     timeout: float = 900
+    refspecs: tuple[str, ...] = REFSPECS
 
     def _env(self) -> dict[str, str]:
         # never prompt: no terminal, no askpass, no credential-manager window
@@ -65,7 +69,7 @@ class Mirror:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             self._git("init", "--bare", "--quiet", str(self.path), bare=False)
         self._git("fetch", "--quiet", "--prune", "--prune-tags", "--force", "--no-write-fetch-head",
-                  self.url, *REFSPECS)
+                  self.url, *self.refspecs)
 
     def default_branch(self) -> str | None:
         """The remote's HEAD branch, e.g. "main"."""
