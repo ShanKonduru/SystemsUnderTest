@@ -29,6 +29,7 @@ import httpx
 
 from repo_tracker.config import Settings
 from repo_tracker.gitmirror import GitError, Mirror
+from repo_tracker.graph import GraphBuilder, GraphStore
 from repo_tracker.hosts import Host, HostError, RateLimited, Snapshot, make_host
 from repo_tracker.repos import RepoSpec
 from repo_tracker.store import Event, Store
@@ -52,9 +53,11 @@ class Report:
     repo: str
     new_events: int = 0
     errors: list[str] = field(default_factory=list)
+    graph: dict[str, int] | None = None
 
     def as_dict(self) -> dict[str, Any]:
-        return {"repo": self.repo, "new_events": self.new_events, "ok": not self.errors, "errors": self.errors}
+        out = {"repo": self.repo, "new_events": self.new_events, "ok": not self.errors, "errors": self.errors}
+        return out if self.graph is None else {**out, "graph": self.graph}
 
 
 # ---------------------------------------------------------------------- host item diffs (pure)
@@ -119,8 +122,11 @@ def diff_releases(repo: str, old: dict[str, Snapshot], current: list[Snapshot]) 
 
 # ---------------------------------------------------------------------- the tracker
 class Tracker:
-    def __init__(self, settings: Settings, store: Store, transport: httpx.BaseTransport | None = None) -> None:
+    def __init__(self, settings: Settings, store: Store, transport: httpx.BaseTransport | None = None,
+                 graph: GraphStore | None = None) -> None:
         self.settings, self.store, self.transport = settings, store, transport
+        # with a graph store, every sync ends with a graph build of the repository
+        self.builder = GraphBuilder(settings, store, graph) if graph is not None else None
 
     def sync_all(self, only: str | None = None) -> list[Report]:
         return [self.sync(spec) for spec in self.settings.repos if only in (None, spec.key)]
@@ -142,16 +148,22 @@ class Tracker:
                     break
                 except HostError as exc:
                     report.errors.append(str(exc))
+            if self.builder is not None:
+                try:
+                    report.graph = self.builder.build(spec, self.mirror(spec, host))
+                except GitError as exc:
+                    report.errors.append(f"graph: {exc}")
         finally:
             host.close()
         self.store.record_sync(spec.key, "; ".join(report.errors) or None)
         return report
 
     # ------------------------------------------------------------------ git
-    def mirror(self, spec: RepoSpec, host: Host) -> Mirror:
+    def mirror(self, spec: RepoSpec, host: Host | None = None) -> Mirror:
+        """The repository's mirror; without a host it can only be read, not fetched."""
         folder = re.sub(r"[^A-Za-z0-9_.-]", "__", spec.name) + ".git"
-        return Mirror(self.settings.mirrors_dir / spec.provider / folder, host.clone_url, host.token,
-                      self.settings.git_timeout)
+        return Mirror(self.settings.mirrors_dir / spec.provider / folder, host.clone_url if host else "",
+                      host.token if host else "", self.settings.git_timeout)
 
     def _sync_git(self, spec: RepoSpec, host: Host) -> int:
         key = spec.key

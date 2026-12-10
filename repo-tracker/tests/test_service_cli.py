@@ -35,7 +35,8 @@ def test_service_sync_and_read_the_log(tracked):
         assert client.post("/sync", headers={"X-Tracker-Token": "wrong"}).status_code == 401
         assert client.post("/sync?repo=git:other", headers=AUTH).status_code == 404
         reports = client.post("/sync?repo=git:widgets", headers=AUTH).json()["reports"]
-        assert reports == [{"repo": "git:widgets", "new_events": 5, "ok": True, "errors": []}]
+        assert reports == [{"repo": "git:widgets", "new_events": 5, "ok": True, "errors": [],
+                            "graph": {"events": 5, "revisions": 1}}]
         assert client.post("/sync", headers={"X-Tracker-Token": "tracktok"}).json()["reports"][0]["new_events"] == 0
 
         page = client.get("/events", params={"limit": 2}).json()

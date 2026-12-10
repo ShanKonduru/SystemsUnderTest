@@ -1,6 +1,6 @@
 # Repo tracker, code graph and change agents: design and build plan
 
-Status: phase 1 done (2026-12-10). The app is [`repo-tracker/`](../repo-tracker) (port 8950).
+Status: phases 1 and 2 done (2026-12-10). The app is [`repo-tracker/`](../repo-tracker) (port 8950).
 
 ## Goal
 
@@ -25,7 +25,7 @@ through draft pull requests that people review.
 | Phase | What | Where | LLM |
 |---|---|---|---|
 | 1 (done) | Watcher and event log: git mirror, GitHub PRs/issues/releases, SQLite log, HTTP and CLI | `repo-tracker/` | no |
-| 2 | Code graph: structure (file, module, class, function, test; defines, imports, calls, tests, owned-by) and history (commit, PR, issue, release; touches, part-of, fixes, released-in, introduced-by), versioned by commit so it can be read as of any tag; updated incrementally from the log | `repo-tracker/` (consumer of the log) | no |
+| 2 (done) | Code graph: structure (file, module, class, function, test; defines, imports, calls, tests, owned-by) and history (commit, PR, issue, release; touches, part-of, fixes, released-in, introduced-by), versioned by commit so it can be read as of any tag; updated incrementally from the log | `repo-tracker/` (consumer of the log) | no |
 | 3 | Enricher and query server: commit/PR summaries, defect classification, defect-to-code links; MCP tools `find_symbol`, `callers_of`, `history_of`, `what_changed_between`, `suspects_for_issue` | new agent + MCP server | yes |
 | 4 | Fix agent: triage, locate, fix in an isolated worktree, verify with the repository's own tests/lint/coverage, open a **draft** PR | new agent | yes |
 | 5 | Feature agent: small spec-driven changes, same verify and draft-PR path | new agent | yes |
@@ -38,8 +38,10 @@ through draft pull requests that people review.
   become the bottleneck.
 - **GitHub first;** Azure DevOps and Bitbucket plug in behind `hosts.base.Host`, which every provider normalizes to.
   `git:` repositories get the git half (commits, branches, tags, merges) from any remote.
-- **The log is the contract between phases:** the graph builder and the agents read `GET /events?after=<seq>` and
-  never call a host themselves.
+- **Imports and calls are resolved when queried, not when built:** a target added later still resolves, and the
+  graph stays syntactic (no type checking); each caller carries a confidence so the agents can weigh it.
+- **The log is the contract between phases:** the graph builder (in process) and the agents
+  (`GET /events?after=<seq>`) read it and never call a host themselves.
 
 ## Guardrails for the acting agents (phases 4-5)
 

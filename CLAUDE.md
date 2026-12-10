@@ -16,7 +16,7 @@ VandV4MedTec V&V workbench tests. `rca-lab/` holds the tickets for the RCA agent
 | `common/harbor_llm` | `harbor_llm` (src layout) | Shared LLM factory used by every app | — |
 | `common/harbor_agents` | `harbor_agents` (src layout) | Agent registry library: agent spec and card, discovery, episode stores, single-writer lock, shared secret file, conformance checks, trace context and token/cost attributes | — |
 | `agent-registry` | `agent_registry` | Agent registry service: catalogue of the agents read from their cards, token-guarded gateway for event agents with a span per episode; **no LLM** | 8900 |
-| `repo-tracker` | `repo_tracker` | Repo tracker: git mirrors and GitHub polling (commits, merges, branches, tags, PRs, issues/defects, releases) into an append-only SQLite event log; phase 1 of `docs/repo-tracker.md`; **no LLM** | 8950 |
+| `repo-tracker` | `repo_tracker` | Repo tracker: git mirrors and GitHub polling (commits, merges, branches, tags, PRs, issues/defects, releases) into an append-only SQLite event log, and a code graph built from it (tree-sitter, versioned by commit); phases 1-2 of `docs/repo-tracker.md`; **no LLM** | 8950 |
 | `chat-assistant` | `insurance_copilot` | Customer chat: intent routing → plan → MCP tool loop, SQLite | 8000 |
 | `claims-agent` | `claims_agent` | Event-driven back-office agent, no chat; agent + MCP tool server | 8100, 9100 |
 | `expense-agent` | `expense_agent` | Event-driven expense agent, no chat, no host guards (plain model + tools); agent + MCP tool server | 8700, 9700 |
@@ -229,13 +229,17 @@ and the image names. `refox/sigproc` and `refox/alarm` are bundled into the SE-0
 even style, needs a new release (version in `refox/__init__.py`, `CHANGELOG.md`, tag `refox-v<version>`).
 Otherwise an unchanged version would get a new hash; that is why ruff waives style rules there.
 
-**repo-tracker.** Plan: `docs/repo-tracker.md` (phase 1 of a tracker, code graph and change agents). Each sync
+**repo-tracker.** Plan: `docs/repo-tracker.md` (phases 1-2 of a tracker, code graph and change agents). Each sync
 fetches `refs/heads/*` and `refs/tags/*` into a bare mirror (`gitmirror.py`; a token goes in as an HTTP header via
 `GIT_CONFIG_*`, never on a command line) and diffs the tips against the last sync, then polls the host for PRs,
 issues and releases with conditional GETs and diffs normalized snapshots (`hosts/base.py` is the provider-neutral
 shape; GitHub is `hosts/github.py`, Azure DevOps and Bitbucket go there later). State and the events it produced are
 written in one transaction and event ids are content hashes, so re-runs never duplicate; `seq` is the consumers'
 cursor (`GET /events?after=`). The log is the contract for the later phases: they read it, never the host.
+The code graph (`graph/`, `graph.db`, derived: deleting it rebuilds) consumes the log for history and walks the
+default branch's first-parent commits in the mirror for structure; rows carry `from_rev`/`to_rev`, so every query
+takes `at=`. Parsers are per-language rule sets over tree-sitter nodes (`graph/languages.py`); imports and calls are
+stored as written and resolved at query time (`graph/query.py`), callers with a confidence.
 
 **Production logs.** `scriptgen-agent`, `claims-agent`, `expense-agent`, `chat-assistant` and `multi-agent-desk`
 each have `tools/production_logs.py`, which runs the real agent over a simulated production period (rule-based model, modelled clock, tokens, faults

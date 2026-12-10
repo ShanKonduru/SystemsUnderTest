@@ -48,12 +48,25 @@ class Settings:
         default_factory=lambda: _labels(_env("TRACKER_DEFECT_LABELS", "bug,defect")))
     # the first sync of a repository logs at most this many of its newest commits (0 = the whole history)
     backfill_commits: int = field(default_factory=lambda: int(_env("TRACKER_BACKFILL_COMMITS", "0")))
+    # the code graph (graph.db): built after every sync; "full" replays the default branch's history on the first
+    # build, "tip" parses only its current tip
+    graph_enabled: bool = field(default_factory=lambda: _env("TRACKER_GRAPH", "1") not in ("0", "false", "no"))
+    graph_history: str = field(default_factory=lambda: _env("TRACKER_GRAPH_HISTORY", "full").lower())
+    # path segments (node_modules) or globs (*.min.js, docs/*) left out of the graph
+    graph_exclude: tuple[str, ...] = field(default_factory=lambda: tuple(x.strip() for x in _env(
+        "TRACKER_GRAPH_EXCLUDE", ".git,node_modules,.venv,venv,__pycache__,dist,build,bin,obj,*.min.js").split(",")
+        if x.strip()))
+    graph_max_file_kb: int = field(default_factory=lambda: int(_env("TRACKER_GRAPH_MAX_FILE_KB", "512")))
     http_timeout: float = field(default_factory=lambda: float(_env("TRACKER_HTTP_TIMEOUT_SECONDS", "30")))
     git_timeout: float = field(default_factory=lambda: float(_env("TRACKER_GIT_TIMEOUT_SECONDS", "900")))
 
     @property
     def db_path(self) -> Path:
         return self.data_dir / "tracker.db"
+
+    @property
+    def graph_db_path(self) -> Path:
+        return self.data_dir / "graph.db"
 
     @property
     def mirrors_dir(self) -> Path:

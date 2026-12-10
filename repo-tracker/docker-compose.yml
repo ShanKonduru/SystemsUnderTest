@@ -1,7 +1,7 @@
 # Repo tracker (from the repository root):
 #   docker compose -f repo-tracker/docker-compose.yml up -d --build
 #   curl "http://127.0.0.1:8950/events?after=0&limit=20"
-# The event log and the git mirrors live in repo-tracker/data/ on the host.
+# The event log, the code graph and the git mirrors live in repo-tracker/data/ on the host.
 name: harbor-repo-tracker
 
 services:
@@ -22,6 +22,8 @@ services:
       TRACKER_GITHUB_TOKEN: ${TRACKER_GITHUB_TOKEN:-}
       TRACKER_DEFECT_LABELS: ${TRACKER_DEFECT_LABELS:-bug,defect}
       TRACKER_BACKFILL_COMMITS: ${TRACKER_BACKFILL_COMMITS:-0}
+      TRACKER_GRAPH: ${TRACKER_GRAPH:-1}
+      TRACKER_GRAPH_HISTORY: ${TRACKER_GRAPH_HISTORY:-full}
     volumes:
       - ./data:/app/data          # tracker.db and mirrors/, readable from the host
     ports:

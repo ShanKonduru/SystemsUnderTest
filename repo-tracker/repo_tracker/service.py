@@ -7,6 +7,15 @@ GET  /events               the log, oldest first: ?after=<seq>&repo=<key>&kind=<
                            a consumer keeps the last seq it handled and asks again with after=<that seq>
 POST /sync                 sync now (?repo=<key> for one repository)                  (needs the tracker token)
 
+The code graph (each takes repo=<key>, optional when one repository is tracked, and at=<branch, tag or sha>):
+GET  /graph/stats                      files by language, symbols by kind, references, revision
+GET  /graph/symbols?q=&kind=&limit=    find symbols by name, qualified name or id (* is a wildcard)
+GET  /graph/symbol?id=                 one symbol: owners, introduced, callers, callees, tests, history
+GET  /graph/callers?id=  /graph/callees?id=  /graph/tests?id=
+GET  /graph/file?path=                 symbols, imports (resolved), importers, owners, history
+GET  /graph/changes?from=&to=          symbols, files, commits and pull requests between two revisions
+GET  /graph/commit?sha=  /graph/pull?number=  /graph/issue?number=  /graph/release?tag=
+
 The tracker token goes in "Authorization: Bearer <TRACKER_TOKEN>" or "X-Tracker-Token"; with no token configured
 POST /sync is refused. One service per database: it holds a single-writer lock beside tracker.db.
 """
@@ -16,7 +25,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import hmac
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from typing import Any
 
 import httpx
@@ -25,6 +34,7 @@ from harbor_agents.lock import single_writer
 
 from repo_tracker import __version__
 from repo_tracker.config import Settings
+from repo_tracker.graph import GraphQuery, GraphStore, NotFound
 from repo_tracker.store import Store
 from repo_tracker.sync import Report, Tracker
 
@@ -42,7 +52,10 @@ def create_app(settings: Settings | None = None, transport: httpx.BaseTransport 
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         with single_writer(settings.db_path):
             store = Store(settings.db_path)
-            state.update(store=store, tracker=Tracker(settings, store, transport), lock=asyncio.Lock())
+            graph = GraphStore(settings.graph_db_path) if settings.graph_enabled else None
+            tracker = Tracker(settings, store, transport, graph)
+            queries = {spec.key: GraphQuery(graph, tracker.mirror(spec)) for spec in settings.repos} if graph else {}
+            state.update(store=store, tracker=tracker, lock=asyncio.Lock(), queries=queries)
 
             async def poll() -> None:
                 while True:
@@ -58,6 +71,8 @@ def create_app(settings: Settings | None = None, transport: httpx.BaseTransport 
                     with contextlib.suppress(asyncio.CancelledError):
                         await task
                 store.close()
+                if graph is not None:
+                    graph.close()
 
     app = FastAPI(title="Harbor repo tracker", version=__version__, lifespan=lifespan)
 
@@ -102,5 +117,70 @@ def create_app(settings: Settings | None = None, transport: httpx.BaseTransport 
         if repo is not None and repo not in keys:
             raise HTTPException(404, f"{repo} is not tracked (TRACKER_REPOS)")
         return {"reports": [r.as_dict() for r in await run(repo)]}
+
+    # ------------------------------------------------------------------ the code graph
+    def ask(repo: str | None, question: Callable[[GraphQuery, str], Any]) -> Any:
+        if not state["queries"]:
+            raise HTTPException(404, "the code graph is off (TRACKER_GRAPH=0)")
+        if repo is None:
+            if len(keys) != 1:
+                raise HTTPException(400, "several repositories are tracked: say which with repo=<key>")
+            repo = next(iter(keys))
+        if repo not in keys:
+            raise HTTPException(404, f"{repo} is not tracked (TRACKER_REPOS)")
+        try:
+            return question(state["queries"][repo], repo)
+        except NotFound as exc:
+            raise HTTPException(404, str(exc)) from exc
+
+    @app.get("/graph/stats")
+    def graph_stats(repo: str | None = None, at: str | None = None) -> Any:
+        return ask(repo, lambda q, r: q.stats(r, at))
+
+    @app.get("/graph/symbols")
+    def graph_symbols(q: str, repo: str | None = None, at: str | None = None, kind: str | None = None,
+                      limit: int = Query(50, ge=1, le=500)) -> Any:
+        return ask(repo, lambda g, r: {"symbols": g.find(r, q, at, kind, limit)})
+
+    @app.get("/graph/symbol")
+    def graph_symbol(id: str, repo: str | None = None, at: str | None = None) -> Any:
+        return ask(repo, lambda q, r: q.symbol(r, id, at))
+
+    @app.get("/graph/callers")
+    def graph_callers(id: str, repo: str | None = None, at: str | None = None) -> Any:
+        return ask(repo, lambda q, r: q.callers(r, id, at))
+
+    @app.get("/graph/callees")
+    def graph_callees(id: str, repo: str | None = None, at: str | None = None) -> Any:
+        return ask(repo, lambda q, r: q.callees(r, id, at))
+
+    @app.get("/graph/tests")
+    def graph_tests(id: str, repo: str | None = None, at: str | None = None) -> Any:
+        return ask(repo, lambda q, r: q.tests_for(r, id, at))
+
+    @app.get("/graph/file")
+    def graph_file(path: str, repo: str | None = None, at: str | None = None) -> Any:
+        return ask(repo, lambda q, r: q.file(r, path, at))
+
+    @app.get("/graph/changes")
+    def graph_changes(start: str = Query(alias="from"), end: str | None = Query(None, alias="to"),
+                      repo: str | None = None) -> Any:
+        return ask(repo, lambda q, r: q.changes(r, start, end))
+
+    @app.get("/graph/commit")
+    def graph_commit(sha: str, repo: str | None = None) -> Any:
+        return ask(repo, lambda q, r: q.commit(r, sha))
+
+    @app.get("/graph/pull")
+    def graph_pull(number: int, repo: str | None = None) -> Any:
+        return ask(repo, lambda q, r: q.pull(r, number))
+
+    @app.get("/graph/issue")
+    def graph_issue(number: int, repo: str | None = None) -> Any:
+        return ask(repo, lambda q, r: q.issue(r, number))
+
+    @app.get("/graph/release")
+    def graph_release(tag: str, repo: str | None = None) -> Any:
+        return ask(repo, lambda q, r: q.release(r, tag))
 
     return app
