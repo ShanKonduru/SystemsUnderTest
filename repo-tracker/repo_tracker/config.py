@@ -57,6 +57,14 @@ class Settings:
         "TRACKER_GRAPH_EXCLUDE", ".git,node_modules,.venv,venv,__pycache__,dist,build,bin,obj,*.min.js").split(",")
         if x.strip()))
     graph_max_file_kb: int = field(default_factory=lambda: int(_env("TRACKER_GRAPH_MAX_FILE_KB", "512")))
+    # the enricher (an LLM; off by default): what it analyses and how many subjects per sync at most. The model is
+    # TRACKER_LLM_PROVIDER, else DEFAULT_LLM_PROVIDER (harbor_llm)
+    enrich_enabled: bool = field(default_factory=lambda: _env("TRACKER_ENRICH", "0") in ("1", "true", "yes"))
+    enrich_kinds: frozenset[str] = field(default_factory=lambda: _labels(_env("TRACKER_ENRICH_KINDS",
+                                                                              "issues,pulls")))
+    enrich_max: int = field(default_factory=lambda: int(_env("TRACKER_ENRICH_MAX", "20")))
+    # the MCP query server over HTTP (python -m repo_tracker mcp --http): a bearer token, required there
+    mcp_token: str = field(default_factory=lambda: _env("TRACKER_MCP_TOKEN"))
     http_timeout: float = field(default_factory=lambda: float(_env("TRACKER_HTTP_TIMEOUT_SECONDS", "30")))
     git_timeout: float = field(default_factory=lambda: float(_env("TRACKER_GIT_TIMEOUT_SECONDS", "900")))
 

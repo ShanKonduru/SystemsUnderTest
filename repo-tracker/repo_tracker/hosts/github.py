@@ -16,6 +16,7 @@ from repo_tracker.store import Store
 
 PER_PAGE = 100
 MAX_RELEASE_PAGES = 20
+MAX_BODY = 20_000          # characters of an issue's or pull request's description kept in its snapshot
 
 
 def _labels(item: dict[str, Any]) -> list[str]:
@@ -26,10 +27,14 @@ def _login(user: dict[str, Any] | None) -> str | None:
     return user.get("login") if user else None
 
 
+def _body(item: dict[str, Any]) -> str:
+    return (item.get("body") or "")[:MAX_BODY]
+
+
 def pull_snapshot(p: dict[str, Any]) -> Snapshot:
     merged = bool(p.get("merged_at"))
     return {
-        "number": p["number"], "title": p["title"], "state": "merged" if merged else p["state"],
+        "number": p["number"], "title": p["title"], "body": _body(p), "state": "merged" if merged else p["state"],
         "draft": bool(p.get("draft")), "author": _login(p.get("user")),
         "head_ref": p["head"]["ref"], "head_sha": p["head"]["sha"], "base_ref": p["base"]["ref"],
         "merge_commit_sha": p.get("merge_commit_sha") if merged else None, "labels": _labels(p),
@@ -40,7 +45,8 @@ def pull_snapshot(p: dict[str, Any]) -> Snapshot:
 
 def issue_snapshot(i: dict[str, Any]) -> Snapshot:
     return {
-        "number": i["number"], "title": i["title"], "state": i["state"], "author": _login(i.get("user")),
+        "number": i["number"], "title": i["title"], "body": _body(i), "state": i["state"],
+        "author": _login(i.get("user")),
         "labels": _labels(i), "url": i["html_url"], "created_at": i["created_at"], "updated_at": i["updated_at"],
         "closed_at": i.get("closed_at"),
     }

@@ -16,6 +16,8 @@ History, from the event log (all branches):
   issues                      issues, with the defect flag
   fixes                       issue <- commit or pull request ("fixes #12" and the like)
   releases                    published releases
+
+Analyses, written by the enricher (an LLM; see enrich/): commit and pull request summaries, issue analyses.
 """
 
 from __future__ import annotations
@@ -94,6 +96,10 @@ CREATE TABLE IF NOT EXISTS releases (
     repo TEXT NOT NULL, id INTEGER NOT NULL, tag TEXT NOT NULL, published_at TEXT, snapshot TEXT NOT NULL,
     PRIMARY KEY (repo, id)
 );
+CREATE TABLE IF NOT EXISTS analyses (
+    repo TEXT NOT NULL, kind TEXT NOT NULL, subject TEXT NOT NULL, provider TEXT, model TEXT,
+    created_at TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (repo, kind, subject)
+);
 CREATE TABLE IF NOT EXISTS cursors (
     repo TEXT NOT NULL, name TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (repo, name)
 );
@@ -171,6 +177,20 @@ class GraphStore:
     def reset(self, repo: str) -> None:
         for table in (*VERSIONED, "revisions", "commit_symbols"):
             self.run(f"DELETE FROM {table} WHERE repo = ?", (repo,))
+
+    # ------------------------------------------------------------------ analyses
+    def put_analysis(self, repo: str, kind: str, subject: str, data: dict[str, Any], provider: str | None,
+                     model: str | None, created_at: str) -> None:
+        self.run("INSERT OR REPLACE INTO analyses (repo, kind, subject, provider, model, created_at, data) "
+                 "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                 (repo, kind, subject, provider, model, created_at, json.dumps(data, sort_keys=True)))
+
+    def analysis(self, repo: str, kind: str, subject: str) -> dict[str, Any] | None:
+        rows = self.all("SELECT * FROM analyses WHERE repo = ? AND kind = ? AND subject = ?", (repo, kind, subject))
+        if not rows:
+            return None
+        row = dict(rows[0])
+        return {**json.loads(row.pop("data")), "_by": {k: row[k] for k in ("provider", "model", "created_at")}}
 
     # ------------------------------------------------------------------ history
     def put_json(self, table: str, keys: dict[str, Any], columns: dict[str, Any], snapshot: dict[str, Any]) -> None:

@@ -103,9 +103,9 @@ jobs:
         with:
           python-version: "3.12"
       - name: install
-        run: python -m pip install -e ../common/harbor_agents -r requirements.txt pytest pytest-asyncio pytest-cov ruff
+        run: python -m pip install -e "../common/harbor_llm[all]" -e ../common/harbor_agents -r requirements.txt pytest pytest-asyncio pytest-cov ruff
       - name: lint
-        run: ruff check repo_tracker tests
+        run: ruff check repo_tracker tests tools
       - name: offline tests + 95% coverage gate
         run: python -m pytest -q --cov
       - name: docker image builds

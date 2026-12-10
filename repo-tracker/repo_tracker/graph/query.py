@@ -19,10 +19,20 @@ from typing import Any
 from repo_tracker.gitmirror import Mirror
 from repo_tracker.graph.codeowners import owners_of
 from repo_tracker.graph.db import GraphStore
+from repo_tracker.graph.suspects import (
+    DATA_EXTENSIONS,
+    MAX_DATA_BYTES,
+    RECENT_REVISIONS,
+    data_file,
+    mentioned_versions,
+    rank,
+    words,
+)
 
 LIVE = "from_rev <= ? AND (to_rev IS NULL OR to_rev > ?)"
 JS_EXTENSIONS = (".ts", ".tsx", ".js", ".mjs", ".cjs", ".jsx", ".mts", ".cts")
 MAX_TARGETS = 50
+MAX_READ_LINES = 400
 TEST_DEPTH = 3
 REEXPORT_DEPTH = 3
 
@@ -360,6 +370,7 @@ class GraphQuery:
         fixes = self.g.all("SELECT issue FROM fixes WHERE repo = ? AND kind = 'commit' AND source = ? ORDER BY issue",
                            (repo, full))
         return {**c, "merge": bool(c["merge"]), "parents": c["parents"].split(),
+                "analysis": self.g.analysis(repo, "commit", full),
                 "files": [dict(f) for f in files], "symbols": [dict(s) for s in symbols],
                 "pulls": self._pulls_of(repo, full), "fixes": [f["issue"] for f in fixes],
                 "released_in": self._released_in(repo, full)}
@@ -377,7 +388,8 @@ class GraphQuery:
                            f"({','.join('?' * len(shas))}) ORDER BY path", (repo, *shas)) if shas else []
         fixes = self.g.all("SELECT issue FROM fixes WHERE repo = ? AND kind = 'pull' AND source = ?",
                            (repo, str(number)))
-        return {**p, "commits": commits, "files": [f["path"] for f in files], "fixes": [f["issue"] for f in fixes]}
+        return {**p, "commits": commits, "files": [f["path"] for f in files], "fixes": [f["issue"] for f in fixes],
+                "analysis": self.g.analysis(repo, "pull", str(number))}
 
     def issue(self, repo: str, number: int) -> dict[str, Any]:
         rows = self.g.all("SELECT snapshot FROM issues WHERE repo = ? AND number = ?", (repo, number))
@@ -391,10 +403,140 @@ class GraphQuery:
                 shas += [c["sha"] for c in self.pull(repo, int(f["source"]))["commits"]]
         symbols = self.g.all(f"SELECT DISTINCT symbol FROM commit_symbols WHERE repo = ? AND sha IN "
                              f"({','.join('?' * len(shas))}) ORDER BY symbol", (repo, *shas)) if shas else []
-        return {**json.loads(rows[0]["snapshot"]),
+        return {**json.loads(rows[0]["snapshot"]), "analysis": self.g.analysis(repo, "issue", str(number)),
                 "fixed_by": {"commits": sorted({f["source"] for f in fixes if f["kind"] == "commit"}),
                              "pulls": sorted(int(f["source"]) for f in fixes if f["kind"] == "pull")},
                 "symbols_changed": [s["symbol"] for s in symbols]}
+
+    def issues(self, repo: str, state: str | None = None, defect: bool | None = None,
+               limit: int = 100) -> list[dict[str, Any]]:
+        sql, args = "SELECT snapshot FROM issues WHERE repo = ?", [repo]
+        if state:
+            sql += " AND state = ?"
+            args.append(state)
+        if defect is not None:
+            sql += " AND defect = ?"
+            args.append(int(defect))
+        rows = self.g.all(sql + " ORDER BY number DESC LIMIT ?", (*args, limit))
+        keys = ("number", "title", "state", "labels", "defect", "created_at", "updated_at", "url")
+        return [{k: snap.get(k) for k in keys} for snap in (json.loads(r["snapshot"]) for r in rows)]
+
+    # ------------------------------------------------------------------ source text
+    def _text(self, repo: str, rev: int, path: str) -> list[str]:
+        rows = self._live("files", repo, rev, "path = ?", (path,), "blob")
+        if not rows:
+            raise NotFound(f"no file {path!r} at revision {rev}")
+        data = self.mirror.blobs([rows[0]["blob"]]).get(rows[0]["blob"], b"")
+        return data.decode("utf-8", "replace").splitlines()
+
+    def source(self, repo: str, sid: str, at: str | None = None) -> dict[str, Any]:
+        """A symbol's source text."""
+        rev = self.rev(repo, at)["rev"]
+        s = self._symbol_row(repo, rev, sid)
+        lines = self._text(repo, rev, s["path"])[s["line_start"] - 1:s["line_end"]]
+        return {**_symbol(s), "rev": rev, "text": "\n".join(lines)}
+
+    def read_file(self, repo: str, path: str, at: str | None = None, start: int = 1,
+                  end: int | None = None) -> dict[str, Any]:
+        """Lines start..end of a file (at most MAX_READ_LINES of them)."""
+        rev = self.rev(repo, at)["rev"]
+        lines = self._text(repo, rev, path)
+        start = max(start, 1)
+        end = min(end or len(lines), len(lines), start + MAX_READ_LINES - 1)
+        return {"path": path, "rev": rev, "start": start, "end": end, "lines": len(lines),
+                "text": "\n".join(lines[start - 1:end])}
+
+    # ------------------------------------------------------------------ suspects
+    def _tags(self) -> list[str]:
+        return [ref[len("refs/tags/"):] for ref in self.mirror.refs() if ref.startswith("refs/tags/")]
+
+    def _pick_revision(self, repo: str, issue: dict[str, Any]) -> tuple[dict[str, Any], str | None, str]:
+        """The revision an issue is about, the tag it names (if any), and why."""
+        text = f"{issue.get('title') or ''}\n{issue.get('body') or ''}"
+        tags = self._tags()
+        issue_words = set(words(text))
+        for version in mentioned_versions(text):
+            matching = [t for t in tags if t == version or t.endswith(("v" + version, "-" + version, "/" + version))]
+            # in a monorepo several components share a version: prefer the tag whose prefix the issue names
+            for tag in sorted(matching, key=lambda t: (-len(set(words(t)) & issue_words), t)):
+                try:
+                    return self.rev(repo, tag), tag, f"tag {tag} named in the issue"
+                except NotFound:
+                    continue
+        opened = issue.get("created_at")
+        revs = self.g.revisions(repo)
+        if opened and revs:
+            from repo_tracker.sync import utc
+
+            before = [r for r in revs if (utc(r["committed_at"]) or "") <= opened]
+            if before:
+                return dict(before[-1]), None, "the default branch when the issue was opened"
+        return self.rev(repo), None, "the tip"
+
+    def _window(self, repo: str, rev: int, tag: str | None) -> int:
+        """Where the recent-change window starts: the previous tag of the same component, else RECENT_REVISIONS
+        revisions back."""
+        if tag is not None:
+            prefix = tag.rstrip("0123456789.").removesuffix("v")
+            starts = []
+            for other in self._tags():
+                if other.startswith(prefix) and other != tag:
+                    try:
+                        r = self.rev(repo, other)["rev"]
+                    except NotFound:
+                        continue
+                    if r < rev:
+                        starts.append(r)
+            if starts:
+                return max(starts)
+        return max(rev - RECENT_REVISIONS, 0)
+
+    def suspects(self, repo: str, number: int, at: str | None = None, limit: int = 20) -> dict[str, Any]:
+        """The code an issue is most likely about, ranked, with reasons (see suspects.py)."""
+        rows = self.g.all("SELECT snapshot FROM issues WHERE repo = ? AND number = ?", (repo, number))
+        if not rows:
+            raise NotFound(f"no issue #{number} in {repo}")
+        issue = json.loads(rows[0]["snapshot"])
+        if at:
+            r, tag, why = self.rev(repo, at), None, f"asked for {at}"
+        else:
+            r, tag, why = self._pick_revision(repo, issue)
+        rev = r["rev"]
+        start = self._window(repo, rev, tag)
+        recent: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for c in self.g.all("SELECT cs.symbol, cs.sha, cs.change, r.subject FROM commit_symbols cs JOIN revisions r "
+                            "ON r.repo = cs.repo AND r.rev = cs.rev WHERE cs.repo = ? AND cs.rev > ? AND cs.rev <= ? "
+                            "ORDER BY cs.rev DESC", (repo, start, rev)):
+            recent[c["symbol"]].append(dict(c))
+        symbols = self._live("symbols", repo, rev)
+        data = {f["path"]: f["blob"] for f in self._live("files", repo, rev, columns="path, blob")
+                if f["path"].lower().endswith(DATA_EXTENSIONS)}
+        blobs = self.mirror.blobs(sorted(set(data.values())))
+        symbols += [data_file(path, blobs[blob][:MAX_DATA_BYTES].decode("utf-8", "replace"), issue)
+                    for path, blob in sorted(data.items()) if blob in blobs]
+        for c in self.g.all("SELECT cf.path, cf.sha, r.subject FROM commit_files cf JOIN revisions r "
+                            "ON r.repo = cf.repo AND r.sha = cf.sha WHERE cf.repo = ? AND r.rev > ? AND r.rev <= ? "
+                            "ORDER BY r.rev DESC", (repo, start, rev)):
+            if c["path"] in data:
+                recent[c["path"]].append({"sha": c["sha"], "subject": c["subject"]})
+        neighbours: dict[str, set[str]] = defaultdict(set)
+        for s in rank(issue, symbols, recent, {}, limit=10):
+            if s["kind"] == "file":
+                continue
+            row = self._symbol_row(repo, rev, s["id"])
+            neighbours[s["id"]].update(c["id"] for c in self._callers(repo, rev, row)["callers"])
+            for c in self.callees(repo, s["id"], r["sha"])["callees"]:
+                neighbours[s["id"]].update(c["symbols"])
+        ranked = rank(issue, symbols, recent, neighbours, limit=limit)
+        commits: dict[str, dict[str, Any]] = {}
+        for s in ranked:
+            for c in recent.get(s["id"], []):
+                entry = commits.setdefault(c["sha"], {"sha": c["sha"], "subject": c["subject"], "symbols": []})
+                entry["symbols"].append(s["id"])
+        window = self.g.all("SELECT sha FROM revisions WHERE repo = ? AND rev = ?", (repo, start))
+        return {"issue": number, "title": issue.get("title"), "rev": rev, "sha": r["sha"], "why_this_revision": why,
+                "window_from": window[0]["sha"] if window else None, "suspects": ranked,
+                "commits": sorted(commits.values(), key=lambda c: (-len(c["symbols"]), c["sha"]))}
 
     def release(self, repo: str, tag: str) -> dict[str, Any]:
         rows = self.g.all("SELECT snapshot, published_at, id FROM releases WHERE repo = ? AND tag = ?", (repo, tag))

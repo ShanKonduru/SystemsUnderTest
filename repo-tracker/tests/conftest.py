@@ -12,8 +12,10 @@ import httpx
 import pytest
 
 from repo_tracker.config import Settings
+from repo_tracker.graph import GraphQuery, GraphStore
 from repo_tracker.repos import RepoSpec
 from repo_tracker.store import Store
+from repo_tracker.sync import Tracker
 
 API = "https://api.github.test"
 
@@ -45,7 +47,7 @@ class Upstream:
     def git(self, *args: str) -> str:
         self.clock += 1
         stamp = f"2026-11-{1 + self.clock // 1440:02d}T{(self.clock // 60) % 24:02d}:{self.clock % 60:02d}:00+05:30"
-        proc = subprocess.run(["git", *args], cwd=self.work, capture_output=True, text=True, check=True,
+        proc = subprocess.run(["git", *args], cwd=self.work, capture_output=True, text=True, check=True, timeout=60,
                               env={**os.environ, "GIT_AUTHOR_DATE": stamp, "GIT_COMMITTER_DATE": stamp})
         return proc.stdout.strip()
 
@@ -64,7 +66,7 @@ class Upstream:
 
     def publish(self) -> None:
         subprocess.run(["git", "push", "--quiet", "--mirror", "--force", str(self.bare)], cwd=self.work,
-                       capture_output=True, check=True)
+                       capture_output=True, check=True, timeout=60)
 
 
 @pytest.fixture
@@ -195,3 +197,57 @@ def github() -> FakeGitHub:
 @pytest.fixture
 def transport(github) -> httpx.MockTransport:
     return httpx.MockTransport(github.handler)
+
+
+# ---------------------------------------------------------------------- a tracked repository with a code graph
+KEY = GITHUB_SPEC.key
+CORE = "pkg/core.py"
+SAVE = f"{CORE}::save"
+
+V1 = {
+    "pkg/__init__.py": "from .core import save\n",
+    CORE: "def save(x):\n    return helper(x)\n\n\ndef helper(x):\n    return x\n\n\nclass Store:\n"
+          "    def put(self, x):\n        save(x)\n",
+    "app.py": "from pkg import save\n\n\ndef main():\n    save(1)\n",
+    "tests/test_core.py": "from pkg.core import Store\n\n\ndef test_put():\n    Store().put(1)\n",
+    "web/util.ts": "export function fmt(v: number) { return v.toFixed(2); }\n",
+    "web/main.test.ts": "import { fmt } from './util';\ntest('formats', () => { fmt(1); });\n",
+    "CODEOWNERS": "* @all\npkg/ @core\n",
+    "node_modules/dep/index.js": "function vendored() {}\n",
+    "README.md": "# widgets\n",
+}
+
+
+@pytest.fixture
+def graph(settings):
+    g = GraphStore(settings.graph_db_path)
+    yield g
+    g.close()
+
+
+@pytest.fixture
+def world(settings, store, graph, upstream, github, transport):
+    """A GitHub repository with two releases' worth of history, a merged pull request and a fixed defect."""
+    upstream.commit("Widgets v1", V1)
+    upstream.git("tag", "v1")
+    upstream.git("checkout", "--quiet", "-b", "feature/fast-save")
+    upstream.commit("Faster save, fixes #7", {CORE: V1[CORE].replace("return helper(x)", "return helper(x) or x")})
+    upstream.git("checkout", "--quiet", "main")
+    upstream.git("merge", "--quiet", "--no-ff", "-m", "Merge pull request #3", "feature/fast-save")
+    upstream.git("rm", "--quiet", "app.py")
+    upstream.commit("Drop the app; add load", {"pkg/load.py": "from pkg.core import save\n\n\ndef load():\n"
+                                                                "    save(2)\n"})
+    upstream.git("tag", "v2")
+    upstream.publish()
+    settings.repos = [GITHUB_SPEC]
+    feature = upstream.head("feature/fast-save")
+    github.pulls = [raw_pull(3, state="closed", head_sha=feature, merged_at="2026-11-02T00:00:00Z",
+                             closed_at="2026-11-02T00:00:00Z", updated="2026-11-02T00:00:00Z",
+                             title="Faster save (closes #8)") | {"head": {"ref": "feature/fast-save", "sha": feature},
+                                                                 "merge_commit_sha": upstream.head("HEAD~1")}]
+    github.issues = [raw_issue(7, labels=("bug",), state="closed", closed_at="2026-11-02T00:00:00Z")]
+    github.releases = [raw_release(1, "v1"), raw_release(2, "v2")]
+    tracker = Tracker(settings, store, transport, graph)
+    report = tracker.sync(GITHUB_SPEC)
+    assert report.errors == [] and report.graph == {"events": report.new_events, "revisions": 3}
+    return tracker, GraphQuery(graph, tracker.mirror(GITHUB_SPEC))

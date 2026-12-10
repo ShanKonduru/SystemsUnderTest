@@ -6,13 +6,16 @@ python -m repo_tracker events [--after N] [--repo KEY] [--kind K] [--limit N]   
 python -m repo_tracker repos                                      the tracked repositories and their last sync
 
 python -m repo_tracker graph build [--repo KEY]                   build the graph from the log and mirrors (no fetch)
-python -m repo_tracker graph stats|find|symbol|callers|callees|tests|file|changes|commit|pull|issue|release ...
-                                                                  ask the graph; prints JSON (see --help of each)
+python -m repo_tracker graph stats|find|symbol|source|callers|callees|tests|file|changes|commit|pull|issue|
+                             suspects|release ...                 ask the graph; prints JSON (see --help of each)
+python -m repo_tracker enrich [--repo KEY]                        run the enricher (LLM) on what is new, no fetch
+python -m repo_tracker mcp [--http] [--port 9950]                 the MCP query server (stdio, or HTTP + token)
 """
 
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import sys
 from typing import Any
@@ -30,6 +33,7 @@ QUESTIONS: dict[str, tuple[list[str], Any]] = {
     "stats": ([], lambda q, r, a: q.stats(r, a.at)),
     "find": (["q"], lambda q, r, a: q.find(r, a.q, a.at, a.kind, a.limit)),
     "symbol": (["id"], lambda q, r, a: q.symbol(r, a.id, a.at)),
+    "source": (["id"], lambda q, r, a: q.source(r, a.id, a.at)),
     "callers": (["id"], lambda q, r, a: q.callers(r, a.id, a.at)),
     "callees": (["id"], lambda q, r, a: q.callees(r, a.id, a.at)),
     "tests": (["id"], lambda q, r, a: q.tests_for(r, a.id, a.at)),
@@ -38,6 +42,7 @@ QUESTIONS: dict[str, tuple[list[str], Any]] = {
     "commit": (["sha"], lambda q, r, a: q.commit(r, a.sha)),
     "pull": (["number"], lambda q, r, a: q.pull(r, int(a.number))),
     "issue": (["number"], lambda q, r, a: q.issue(r, int(a.number))),
+    "suspects": (["number"], lambda q, r, a: q.suspects(r, int(a.number), a.at)),
     "release": (["tag"], lambda q, r, a: q.release(r, a.tag)),
 }
 
@@ -56,6 +61,12 @@ def _parser() -> argparse.ArgumentParser:
     log.add_argument("--kind", help='an event kind, or a family such as "pr.*"')
     log.add_argument("--limit", type=int, default=100)
     sub.add_parser("repos", help="list the tracked repositories")
+    enrich = sub.add_parser("enrich", help="run the enricher (needs TRACKER_ENRICH=1 and a model)")
+    enrich.add_argument("--repo")
+    mcp = sub.add_parser("mcp", help="the MCP query server")
+    mcp.add_argument("--http", action="store_true", help="streamable HTTP instead of stdio")
+    mcp.add_argument("--host", default="127.0.0.1")
+    mcp.add_argument("--port", type=int, default=9950)
     graph = sub.add_parser("graph", help="build or ask the code graph").add_subparsers(dest="question",
                                                                                          required=True)
     build = graph.add_parser("build", help="build from the log and the mirrors, without fetching")
@@ -107,6 +118,25 @@ def _graph(settings: Settings, args: argparse.Namespace) -> int:
         store.close()
 
 
+def _enrich(settings: Settings, args: argparse.Namespace) -> int:
+    if not settings.enrich_enabled:
+        print("the enricher is off: set TRACKER_ENRICH=1 (and a model, TRACKER_LLM_PROVIDER)", file=sys.stderr)
+        return 2
+    specs = [_spec(settings, args.repo)] if args.repo else settings.repos
+    with single_writer(settings.db_path):
+        store, graph = Store(settings.db_path), GraphStore(settings.graph_db_path)
+        try:
+            tracker = Tracker(settings, store, graph=graph)
+            assert tracker.enricher is not None
+            for spec in specs:
+                counts = asyncio.run(tracker.enricher.run(spec, tracker.mirror(spec)))
+                print(json.dumps({"repo": spec.key, "enriched": counts}))
+        finally:
+            graph.close()
+            store.close()
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     settings = Settings()
@@ -118,8 +148,15 @@ def main(argv: list[str] | None = None) -> int:
 
         uvicorn.run(create_app(settings), host=args.host, port=args.port)
         return 0
+    if args.command == "mcp":  # pragma: no cover - runs until stopped
+        from repo_tracker.mcp_server import run
+
+        run(args.http, args.host, args.port)
+        return 0
     if args.command == "graph":
         return _graph(settings, args)
+    if args.command == "enrich":
+        return _enrich(settings, args)
     if args.command == "sync":
         if args.repo and args.repo not in {s.key for s in settings.repos}:
             print(f"{args.repo} is not tracked (TRACKER_REPOS)", file=sys.stderr)

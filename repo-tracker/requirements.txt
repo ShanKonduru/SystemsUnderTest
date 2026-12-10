@@ -1,9 +1,12 @@
-# Runtime dependencies of the repo tracker (plus git on the PATH). The registry library (single-writer lock) is
-# installed from the repo: common/harbor_agents in the Docker build context, ../common/harbor_agents locally.
+# Runtime dependencies of the repo tracker (plus git on the PATH). The shared libraries are installed from the
+# repo: common/harbor_llm (the enricher's model) and common/harbor_agents (single-writer lock), ../common/... locally.
 fastapi>=0.115
 uvicorn[standard]>=0.30
 httpx>=0.27
 python-dotenv>=1.0
+pydantic>=2.7
+# the MCP query server
+mcp>=2.3
 # the code graph's parsers
 tree-sitter>=0.25
 tree-sitter-python>=0.23

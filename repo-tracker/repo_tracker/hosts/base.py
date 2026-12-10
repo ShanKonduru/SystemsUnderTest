@@ -3,9 +3,9 @@
 A host turns its own API into normalized snapshots; the tracker diffs snapshots into events, so a new provider
 (Azure DevOps, Bitbucket) only has to fill these in:
 
-pull request  number, title, state (open|closed|merged), draft, author, head_ref, head_sha, base_ref,
+pull request  number, title, body, state (open|closed|merged), draft, author, head_ref, head_sha, base_ref,
               merge_commit_sha, labels, url, created_at, updated_at, closed_at, merged_at
-issue         number, title, state (open|closed), author, labels, url, created_at, updated_at, closed_at
+issue         number, title, body, state (open|closed), author, labels, url, created_at, updated_at, closed_at
 release       id, tag, name, prerelease, target, author, url, created_at, published_at
 
 Times are ISO-8601 UTC strings ("2026-11-27T15:16:22Z"). None from a listing means the host has no such thing.

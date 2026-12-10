@@ -15,6 +15,8 @@ GET  /graph/callers?id=  /graph/callees?id=  /graph/tests?id=
 GET  /graph/file?path=                 symbols, imports (resolved), importers, owners, history
 GET  /graph/changes?from=&to=          symbols, files, commits and pull requests between two revisions
 GET  /graph/commit?sha=  /graph/pull?number=  /graph/issue?number=  /graph/release?tag=
+GET  /graph/suspects?number=&at=&limit=   the code an issue is most likely about, ranked with reasons
+GET  /graph/source?id=&at=             a symbol's source text
 
 The tracker token goes in "Authorization: Bearer <TRACKER_TOKEN>" or "X-Tracker-Token"; with no token configured
 POST /sync is refused. One service per database: it holds a single-writer lock beside tracker.db.
@@ -178,6 +180,15 @@ def create_app(settings: Settings | None = None, transport: httpx.BaseTransport 
     @app.get("/graph/issue")
     def graph_issue(number: int, repo: str | None = None) -> Any:
         return ask(repo, lambda q, r: q.issue(r, number))
+
+    @app.get("/graph/suspects")
+    def graph_suspects(number: int, repo: str | None = None, at: str | None = None,
+                       limit: int = Query(20, ge=1, le=100)) -> Any:
+        return ask(repo, lambda q, r: q.suspects(r, number, at, limit))
+
+    @app.get("/graph/source")
+    def graph_source(id: str, repo: str | None = None, at: str | None = None) -> Any:
+        return ask(repo, lambda q, r: q.source(r, id, at))
 
     @app.get("/graph/release")
     def graph_release(tag: str, repo: str | None = None) -> Any:

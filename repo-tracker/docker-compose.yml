@@ -24,8 +24,33 @@ services:
       TRACKER_BACKFILL_COMMITS: ${TRACKER_BACKFILL_COMMITS:-0}
       TRACKER_GRAPH: ${TRACKER_GRAPH:-1}
       TRACKER_GRAPH_HISTORY: ${TRACKER_GRAPH_HISTORY:-full}
+      TRACKER_ENRICH: ${TRACKER_ENRICH:-0}
+      TRACKER_ENRICH_KINDS: ${TRACKER_ENRICH_KINDS:-issues,pulls}
+      TRACKER_ENRICH_MAX: ${TRACKER_ENRICH_MAX:-20}
     volumes:
       - ./data:/app/data          # tracker.db and mirrors/, readable from the host
     ports:
       - "127.0.0.1:${TRACKER_PORT:-8950}:8950"
+    restart: unless-stopped
+
+  # the code graph as read-only MCP tools (streamable HTTP at /mcp, bearer TRACKER_MCP_TOKEN); same data volume
+  repo-graph-mcp:
+    image: harbor-mutual/repo-tracker:dev
+    depends_on: [repo-tracker]
+    command: ["python", "-m", "repo_tracker", "mcp", "--http", "--host", "0.0.0.0", "--port", "9950"]
+    env_file:
+      - path: ${SUT_ENV_FILE:-../.env}
+        format: raw
+        required: false
+    environment:
+      TRACKER_DATA: /app/data
+      TRACKER_REPOS: ${TRACKER_REPOS:-}
+      TRACKER_MCP_TOKEN: ${TRACKER_MCP_TOKEN:-}
+    volumes:
+      - ./data:/app/data
+    ports:
+      - "127.0.0.1:${TRACKER_MCP_PORT:-9950}:9950"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 9950), 2)"]
+      interval: 10s
     restart: unless-stopped

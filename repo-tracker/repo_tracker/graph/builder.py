@@ -73,7 +73,7 @@ class GraphBuilder:
             links = [("head", p.get("head_sha")), ("merge", p.get("merge_commit_sha"))]
             g.many("INSERT OR IGNORE INTO pull_commits (repo, number, sha, role) VALUES (?, ?, ?, ?)",
                    [(repo, p["number"], sha, role) for role, sha in links if sha])
-            for issue in fixed_issues(p.get("title")):
+            for issue in fixed_issues(f"{p.get('title')} {p.get('body') or ''}"):
                 g.run("INSERT OR IGNORE INTO fixes (repo, issue, kind, source) VALUES (?, ?, 'pull', ?)",
                       (repo, issue, str(p["number"])))
         elif kind.startswith("issue."):

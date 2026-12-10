@@ -1,9 +1,10 @@
 # Repo tracker
 
 Follows one or more git repositories and keeps an append-only log of everything that happens in them: commits,
-merges, branches, tags, pull requests, issues (defects among them) and releases, and builds a **code graph** of
-them from that log (phases 1 and 2 of [docs/repo-tracker.md](../docs/repo-tracker.md); the agents of the later
-phases read both). **No LLM.** Port 8950.
+merges, branches, tags, pull requests, issues (defects among them) and releases, builds a **code graph** of them
+from that log, ranks the code each defect is most likely about, and serves it all as **MCP tools** (phases 1-3 of
+[docs/repo-tracker.md](../docs/repo-tracker.md)). An optional **enricher** (an LLM, off by default) summarizes
+changes and analyses defects. Ports 8950 (HTTP) and 9950 (MCP over HTTP).
 
 ## Run
 
@@ -16,6 +17,9 @@ set TRACKER_REPOS=ShanKonduru/SystemsUnderTest
 .venv\Scripts\python -m repo_tracker events --kind "pr.*"  :: read the log
 .venv\Scripts\python -m repo_tracker serve                 :: the service, polling every TRACKER_POLL_SECONDS
 .venv\Scripts\python -m repo_tracker graph stats             :: the code graph (also: find, symbol, file, changes...)
+.venv\Scripts\python -m repo_tracker graph suspects 39       :: the code issue #39 is most likely about
+.venv\Scripts\python -m repo_tracker mcp                     :: the MCP query server on stdio (--http for port 9950)
+claude mcp add repo-graph -- D:\...\repo-tracker\.venv\Scripts\python -m repo_tracker mcp   :: use it from Claude Code
 ```
 
 Docker (from the repository root): `docker compose -f repo-tracker/docker-compose.yml up -d --build`. Needs `git`
@@ -36,6 +40,11 @@ on the PATH when run outside Docker.
 | `TRACKER_GRAPH_HISTORY` | `full` | First build: `full` replays the default branch's history, `tip` parses only its tip |
 | `TRACKER_GRAPH_EXCLUDE` | `.git,node_modules,.venv,venv,__pycache__,dist,build,bin,obj,*.min.js` | Path segments or globs left out of the graph |
 | `TRACKER_GRAPH_MAX_FILE_KB` | `512` | Larger files are listed but not parsed |
+| `TRACKER_ENRICH` | `0` | `1` = run the enricher (an LLM) after every sync |
+| `TRACKER_ENRICH_KINDS` | `issues,pulls` | What it analyses: `issues` (defects), `pulls`, `commits` (default branch) |
+| `TRACKER_ENRICH_MAX` | `20` | Subjects per sync at most; the rest wait for the next one |
+| `TRACKER_LLM_PROVIDER` | `DEFAULT_LLM_PROVIDER` | The enricher's model (harbor_llm: ANTHROPIC, AZURE, OPENAI, ..., SCRIPTED) |
+| `TRACKER_MCP_TOKEN` | — | Bearer token of the MCP server over HTTP; empty = refused (stdio needs none) |
 | `TRACKER_GITHUB_API`, `TRACKER_GITHUB_GIT` | `https://api.github.com`, `https://github.com` | For GitHub Enterprise |
 
 ## How it works
@@ -114,6 +123,41 @@ and the mirrors.
 
 The CLI asks the same questions: `python -m repo_tracker graph stats|find|symbol|callers|callees|tests|file|changes|
 commit|pull|issue|release ... [--repo KEY] [--at REF]`.
+
+## Suspects for a defect
+
+`GET /graph/suspects?number=N` (MCP `suspects_for_issue`, CLI `graph suspects N`) ranks, without a model, the code
+an issue is most likely about (`graph/suspects.py`): functions, methods, classes and configuration or data files,
+by the issue's words weighted by how rare they are in the code, names and files the issue mentions, changes in the
+window before the revision (since the previous tag), and closeness to other matches. The revision is a version tag
+the issue names, else the default branch as it was when the issue was opened. Each suspect carries its reasons and
+recent commits; the answer also lists those commits.
+
+`tools/eval_suspects.py` measures this against the RCA lab's answer key (local only; prints per-ticket ranks, no
+answers). On the 12 lab tickets whose culprit is code or data: the culprit's file is among the top 20 suspects for
+10 (first for 6), its lines for 8, its introducing commit among the suspect commits for 7.
+
+## Enricher
+
+With `TRACKER_ENRICH=1`, every sync ends with the enricher (`enrich/`): it reads the log after its own cursor and asks
+the model, through `harbor_llm` structured output, for
+- a summary, kind, risk and areas of each merged or updated pull request (and default-branch commit, if asked);
+- an analysis of each defect: classification, summary, component, severity, suspects and suspect commits with
+  reasons, confidence, what is missing. The model sees the top 12 suspects with their source; a suspect or commit it
+  names that it was not shown is dropped (`dropped` counts them).
+Analyses are stored in `graph.db` and returned by the commit, pull request and issue queries (`analysis`). A failed
+model call is reported in the sync and retried next time. `SCRIPTED` with `LLM_SCRIPT=repo_tracker.enrich.policy:factory`
+is a rule-based stand-in for offline runs. With Azure `gpt-4.1` on the 12 lab tickets, the analysis named the
+culprit's file first for 10 and its lines for 7.
+
+## MCP tools
+
+`python -m repo_tracker mcp` (stdio) or `mcp --http` (streamable HTTP at `127.0.0.1:9950/mcp`, `Authorization: Bearer
+<TRACKER_MCP_TOKEN>`; in Docker the `repo-graph-mcp` service). Read-only (`meta.kind: read`, scope `graph:read`):
+`list_repos`, `graph_stats`, `find_symbol`, `get_symbol`, `get_source`, `read_file`, `callers_of`, `callees_of`,
+`tests_for`, `get_file`, `history_of`, `what_changed_between`, `get_commit`, `get_pull_request`, `list_issues`,
+`get_issue`, `suspects_for_issue`, `get_release`, `recent_events`. Each takes `repo` (optional with one repository)
+and most take `at`.
 
 ## Adding a host
 

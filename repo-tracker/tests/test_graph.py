@@ -1,64 +1,12 @@
 from __future__ import annotations
 
 import pytest
-from conftest import GITHUB_SPEC, git_spec, raw_issue, raw_pull, raw_release
+from conftest import CORE, GITHUB_SPEC, KEY, SAVE, V1, git_spec
 
-from repo_tracker.graph import GraphQuery, GraphStore, NotFound
+from repo_tracker.graph import GraphQuery, NotFound
 from repo_tracker.graph.builder import fixed_issues
 from repo_tracker.graph.query import FileIndex, resolve
 from repo_tracker.sync import Tracker
-
-KEY = GITHUB_SPEC.key
-CORE = "pkg/core.py"
-SAVE = f"{CORE}::save"
-
-V1 = {
-    "pkg/__init__.py": "from .core import save\n",
-    CORE: "def save(x):\n    return helper(x)\n\n\ndef helper(x):\n    return x\n\n\nclass Store:\n"
-          "    def put(self, x):\n        save(x)\n",
-    "app.py": "from pkg import save\n\n\ndef main():\n    save(1)\n",
-    "tests/test_core.py": "from pkg.core import Store\n\n\ndef test_put():\n    Store().put(1)\n",
-    "web/util.ts": "export function fmt(v: number) { return v.toFixed(2); }\n",
-    "web/main.test.ts": "import { fmt } from './util';\ntest('formats', () => { fmt(1); });\n",
-    "CODEOWNERS": "* @all\npkg/ @core\n",
-    "node_modules/dep/index.js": "function vendored() {}\n",
-    "README.md": "# widgets\n",
-}
-
-
-@pytest.fixture
-def graph(settings):
-    g = GraphStore(settings.graph_db_path)
-    yield g
-    g.close()
-
-
-@pytest.fixture
-def world(settings, store, graph, upstream, github, transport):
-    """A GitHub repository with two releases' worth of history, a merged pull request and a fixed defect."""
-    upstream.commit("Widgets v1", V1)
-    upstream.git("tag", "v1")
-    upstream.git("checkout", "--quiet", "-b", "feature/fast-save")
-    upstream.commit("Faster save, fixes #7", {CORE: V1[CORE].replace("return helper(x)", "return helper(x) or x")})
-    upstream.git("checkout", "--quiet", "main")
-    upstream.git("merge", "--quiet", "--no-ff", "-m", "Merge pull request #3", "feature/fast-save")
-    upstream.git("rm", "--quiet", "app.py")
-    upstream.commit("Drop the app; add load", {"pkg/load.py": "from pkg.core import save\n\n\ndef load():\n"
-                                                                "    save(2)\n"})
-    upstream.git("tag", "v2")
-    upstream.publish()
-    settings.repos = [GITHUB_SPEC]
-    feature = upstream.head("feature/fast-save")
-    github.pulls = [raw_pull(3, state="closed", head_sha=feature, merged_at="2026-11-02T00:00:00Z",
-                             closed_at="2026-11-02T00:00:00Z", updated="2026-11-02T00:00:00Z",
-                             title="Faster save (closes #8)") | {"head": {"ref": "feature/fast-save", "sha": feature},
-                                                                 "merge_commit_sha": upstream.head("HEAD~1")}]
-    github.issues = [raw_issue(7, labels=("bug",), state="closed", closed_at="2026-11-02T00:00:00Z")]
-    github.releases = [raw_release(1, "v1"), raw_release(2, "v2")]
-    tracker = Tracker(settings, store, transport, graph)
-    report = tracker.sync(GITHUB_SPEC)
-    assert report.errors == [] and report.graph == {"events": report.new_events, "revisions": 3}
-    return tracker, GraphQuery(graph, tracker.mirror(GITHUB_SPEC))
 
 
 def test_structure_and_versions(world, upstream):

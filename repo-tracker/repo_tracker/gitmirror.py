@@ -136,6 +136,11 @@ class Mirror:
             out.append({"sha": sha, "committed_at": committed_at, "subject": subject, "changes": changes})
         return out
 
+    def patch(self, sha: str) -> str:
+        """A commit's patch against its first parent (a root commit's against nothing)."""
+        return self._git("show", "--diff-merges=first-parent", "--format=", "--patch", "--no-color", "-M",
+                         sha).stdout
+
     def tree(self, sha: str) -> list[tuple[str, str]]:
         """Every file at a commit: (path, blob)."""
         files = []

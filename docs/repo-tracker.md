@@ -1,6 +1,6 @@
 # Repo tracker, code graph and change agents: design and build plan
 
-Status: phases 1 and 2 done (2026-12-10). The app is [`repo-tracker/`](../repo-tracker) (port 8950).
+Status: phases 1-3 done (2026-12-10). The app is [`repo-tracker/`](../repo-tracker) (port 8950).
 
 ## Goal
 
@@ -26,7 +26,7 @@ through draft pull requests that people review.
 |---|---|---|---|
 | 1 (done) | Watcher and event log: git mirror, GitHub PRs/issues/releases, SQLite log, HTTP and CLI | `repo-tracker/` | no |
 | 2 (done) | Code graph: structure (file, module, class, function, test; defines, imports, calls, tests, owned-by) and history (commit, PR, issue, release; touches, part-of, fixes, released-in, introduced-by), versioned by commit so it can be read as of any tag; updated incrementally from the log | `repo-tracker/` (consumer of the log) | no |
-| 3 | Enricher and query server: commit/PR summaries, defect classification, defect-to-code links; MCP tools `find_symbol`, `callers_of`, `history_of`, `what_changed_between`, `suspects_for_issue` | new agent + MCP server | yes |
+| 3 (done) | Suspects for a defect (ranked without a model), enricher (commit/PR summaries, defect analyses from the ranked suspects and their source) and the MCP query server (19 read-only tools, stdio or HTTP) | `repo-tracker/` (`graph/suspects.py`, `enrich/`, `mcp_server.py`) | enricher only, off by default |
 | 4 | Fix agent: triage, locate, fix in an isolated worktree, verify with the repository's own tests/lint/coverage, open a **draft** PR | new agent | yes |
 | 5 | Feature agent: small spec-driven changes, same verify and draft-PR path | new agent | yes |
 
@@ -50,6 +50,19 @@ through draft pull requests that people review.
   episode store, registry).
 - **This repository:** the planted defects must stay (CLAUDE.md), so the fix agent works on a fork or throwaway
   clone, scored with `rca-lab/score.py`, and never reads `rca-lab/private/`.
+
+## Phase 3 results
+
+Measured with `repo-tracker/tools/eval_suspects.py` (local; reads the lab's private key, prints only ranks) on the
+12 lab tickets whose culprit is code or data:
+
+| | Culprit file found | ...first | Culprit lines found | Introducing commit found |
+|---|---|---|---|---|
+| Ranked suspects (no model, top 20) | 10 | 6 | 8 | 7 |
+| Enricher analysis (Azure gpt-4.1, top 5) | 10 | 10 | 7 | — |
+
+The model picks the right file first whenever it was shown it; the misses are tickets whose wording shares no words
+with the code (phase 4's agent can reproduce and search further).
 
 ## Testbed
 
