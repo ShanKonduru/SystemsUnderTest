@@ -1,0 +1,56 @@
+# Repo tracker, code graph and change agents: design and build plan
+
+Status: phase 1 done (2026-12-10). The app is [`repo-tracker/`](../repo-tracker) (port 8950).
+
+## Goal
+
+Follow one or more git repositories (configured in `.env`), keep a code graph of them that is always current with
+every commit, pull request, branch, release, defect and merge, and later let agents fix defects and add features
+through draft pull requests that people review.
+
+## Parts
+
+```
+ .env (repos, tokens, intervals)
+        |
+ Watcher (git + host API) --> event log (append-only) --> graph builder (tree-sitter) --> code graph (versioned)
+                                     |                                                         ^
+                                     +--> enricher (LLM) -- links, summaries ------------------+
+                                                                                               |
+                                              MCP query server <-------------------------------+
+                                                     ^
+                     triage -> locate -> fix -> verify -> draft PR -> human review   (later phases)
+```
+
+| Phase | What | Where | LLM |
+|---|---|---|---|
+| 1 (done) | Watcher and event log: git mirror, GitHub PRs/issues/releases, SQLite log, HTTP and CLI | `repo-tracker/` | no |
+| 2 | Code graph: structure (file, module, class, function, test; defines, imports, calls, tests, owned-by) and history (commit, PR, issue, release; touches, part-of, fixes, released-in, introduced-by), versioned by commit so it can be read as of any tag; updated incrementally from the log | `repo-tracker/` (consumer of the log) | no |
+| 3 | Enricher and query server: commit/PR summaries, defect classification, defect-to-code links; MCP tools `find_symbol`, `callers_of`, `history_of`, `what_changed_between`, `suspects_for_issue` | new agent + MCP server | yes |
+| 4 | Fix agent: triage, locate, fix in an isolated worktree, verify with the repository's own tests/lint/coverage, open a **draft** PR | new agent | yes |
+| 5 | Feature agent: small spec-driven changes, same verify and draft-PR path | new agent | yes |
+
+## Decisions
+
+- **Polling, not webhooks:** everything here binds to `127.0.0.1`, so GitHub cannot reach it. Conditional GETs
+  (ETag) make an unchanged poll free of API quota.
+- **SQLite** for the log and (phase 2) the graph, with recursive queries; move to a graph database only if queries
+  become the bottleneck.
+- **GitHub first;** Azure DevOps and Bitbucket plug in behind `hosts.base.Host`, which every provider normalizes to.
+  `git:` repositories get the git half (commits, branches, tags, merges) from any remote.
+- **The log is the contract between phases:** the graph builder and the agents read `GET /events?after=<seq>` and
+  never call a host themselves.
+
+## Guardrails for the acting agents (phases 4-5)
+
+- Draft pull requests only; never a push to a default branch; allowlisted repositories; a token scoped to them.
+- A budget per episode (steps, tokens, time) and an account of every step, through `harbor_agents` (agent card,
+  episode store, registry).
+- **This repository:** the planted defects must stay (CLAUDE.md), so the fix agent works on a fork or throwaway
+  clone, scored with `rca-lab/score.py`, and never reads `rca-lab/private/`.
+
+## Testbed
+
+`billing-service` and `rca-lab`: defects planted between release tags, tickets #30-#39 filed as issues labelled
+`bug`, an answer key, and `rca-lab/score.py`. Phase 3's `suspects_for_issue` and phase 4's fixes are measured there
+before they are trusted anywhere else.

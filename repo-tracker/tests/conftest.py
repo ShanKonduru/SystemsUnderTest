@@ -1,0 +1,197 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import subprocess
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs
+
+import httpx
+import pytest
+
+from repo_tracker.config import Settings
+from repo_tracker.repos import RepoSpec
+from repo_tracker.store import Store
+
+API = "https://api.github.test"
+
+
+@pytest.fixture(autouse=True)
+def git_identity(monkeypatch, tmp_path_factory):
+    """Commits made by the tests: fixed identity, no user or system git config (signing, hooks, helpers)."""
+    home = tmp_path_factory.mktemp("gitconfig")
+    (home / "config").write_text("[init]\n\tdefaultBranch = main\n")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(home / "config"))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    for role in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{role}_NAME", "Dana Park")
+        monkeypatch.setenv(f"GIT_{role}_EMAIL", "dana@harbor.test")
+
+
+class Upstream:
+    """A working copy that publishes to a bare remote: the repository the tracker follows."""
+
+    def __init__(self, root: Path, name: str = "acme/widgets") -> None:
+        self.work = root / "work" / name
+        self.bare = root / "remotes" / f"{name}.git"
+        self.clock = 0
+        self.work.mkdir(parents=True)
+        self.bare.parent.mkdir(parents=True, exist_ok=True)
+        self.git("init", "--quiet", "-b", "main")
+        subprocess.run(["git", "init", "--quiet", "--bare", "-b", "main", str(self.bare)], check=True)
+
+    def git(self, *args: str) -> str:
+        self.clock += 1
+        stamp = f"2026-11-{1 + self.clock // 1440:02d}T{(self.clock // 60) % 24:02d}:{self.clock % 60:02d}:00+05:30"
+        proc = subprocess.run(["git", *args], cwd=self.work, capture_output=True, text=True, check=True,
+                              env={**os.environ, "GIT_AUTHOR_DATE": stamp, "GIT_COMMITTER_DATE": stamp})
+        return proc.stdout.strip()
+
+    def commit(self, message: str, files: dict[str, str] | None = None) -> str:
+        default = {message.split()[0].lower() + ".txt": message}
+        for path, text in (default if files is None else files).items():
+            target = self.work / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text)
+        self.git("add", "-A")
+        self.git("commit", "--quiet", "--allow-empty", "-m", message)
+        return self.head()
+
+    def head(self, rev: str = "HEAD") -> str:
+        return self.git("rev-parse", rev)
+
+    def publish(self) -> None:
+        subprocess.run(["git", "push", "--quiet", "--mirror", "--force", str(self.bare)], cwd=self.work,
+                       capture_output=True, check=True)
+
+
+@pytest.fixture
+def upstream(tmp_path) -> Upstream:
+    return Upstream(tmp_path)
+
+
+@pytest.fixture
+def settings(tmp_path) -> Settings:
+    s = Settings()
+    s.repos = []
+    s.data_dir = tmp_path / "data"
+    s.poll_seconds = 0
+    s.token = "tracktok"
+    s.github_token = ""
+    s.github_api = API
+    s.github_git = str(tmp_path / "remotes")
+    s.defect_labels = frozenset({"bug", "defect"})
+    s.backfill_commits = 0
+    s.http_timeout = 5
+    s.git_timeout = 60
+    return s
+
+
+@pytest.fixture
+def store(settings) -> Store:
+    s = Store(settings.db_path)
+    yield s
+    s.close()
+
+
+def git_spec(upstream: Upstream) -> RepoSpec:
+    return RepoSpec("git", "widgets", str(upstream.bare))
+
+
+GITHUB_SPEC = RepoSpec("github", "acme/widgets", "acme/widgets")
+
+
+# ---------------------------------------------------------------------- a fake GitHub REST API
+def raw_pull(number: int, *, state: str = "open", head_sha: str = "a" * 40, title: str | None = None,
+             updated: str = "2026-11-01T10:00:00Z", merged_at: str | None = None, closed_at: str | None = None,
+             labels: tuple[str, ...] = (), draft: bool = False, base: str = "main") -> dict[str, Any]:
+    return {"number": number, "title": title or f"PR {number}", "state": state, "draft": draft,
+            "user": {"login": "dana"}, "head": {"ref": f"feature/{number}", "sha": head_sha},
+            "base": {"ref": base}, "merge_commit_sha": "m" * 40, "labels": [{"name": x} for x in labels],
+            "html_url": f"https://github.com/acme/widgets/pull/{number}", "created_at": "2026-11-01T09:00:00Z",
+            "updated_at": updated, "closed_at": closed_at, "merged_at": merged_at}
+
+
+def raw_issue(number: int, *, state: str = "open", labels: tuple[str, ...] = (), title: str | None = None,
+              updated: str = "2026-11-01T10:00:00Z", closed_at: str | None = None,
+              pull: bool = False) -> dict[str, Any]:
+    out = {"number": number, "title": title or f"Issue {number}", "state": state, "user": {"login": "lee"},
+           "labels": [{"name": x} for x in labels], "html_url": f"https://github.com/acme/widgets/issues/{number}",
+           "created_at": "2026-11-01T09:00:00Z", "updated_at": updated, "closed_at": closed_at}
+    if pull:
+        out["pull_request"] = {"url": "..."}
+    return out
+
+
+def raw_release(rid: int, tag: str, *, name: str | None = None, draft: bool = False,
+                prerelease: bool = False) -> dict[str, Any]:
+    return {"id": rid, "tag_name": tag, "name": name, "draft": draft, "prerelease": prerelease,
+            "target_commitish": "main", "author": {"login": "dana"},
+            "html_url": f"https://github.com/acme/widgets/releases/tag/{tag}",
+            "created_at": f"2026-11-0{rid % 9 + 1}T08:00:00Z", "published_at": f"2026-11-0{rid % 9 + 1}T09:00:00Z"}
+
+
+class FakeGitHub:
+    def __init__(self) -> None:
+        self.repo = {"default_branch": "main"}
+        self.pulls: list[dict[str, Any]] = []
+        self.issues: list[dict[str, Any]] = []
+        self.releases: list[dict[str, Any]] = []
+        self.requests: list[httpx.Request] = []
+        self.not_modified = 0
+        self.fail: dict[str, int] = {}      # path suffix -> status to answer with
+        self.rate_limited = False
+        self.down = False
+        self.etags = True
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        if self.down:
+            raise httpx.ConnectError("refused", request=request)
+        if self.rate_limited:
+            return httpx.Response(403, headers={"x-ratelimit-remaining": "0", "x-ratelimit-reset": "1767225600"},
+                                  json={"message": "API rate limit exceeded"})
+        path = request.url.path
+        query = {k: v[0] for k, v in parse_qs(request.url.query.decode()).items()}
+        for suffix, status in self.fail.items():
+            if path.endswith(suffix):
+                return httpx.Response(status, json={"message": "nope"})
+        base = "/repos/acme/widgets"
+        if path == base:
+            body: list[Any] | dict[str, Any] = self.repo
+        elif path == base + "/pulls":
+            body = sorted(self.pulls, key=lambda p: p["updated_at"], reverse=True)
+        elif path == base + "/issues":
+            since = query.get("since", "")
+            body = sorted([i for i in self.issues if i["updated_at"] >= since], key=lambda i: i["updated_at"])
+        elif path == base + "/releases":
+            body = sorted(self.releases, key=lambda r: r["id"], reverse=True)
+        else:
+            return httpx.Response(404, json={"message": "Not Found"})
+        headers = {}
+        if isinstance(body, list):
+            per_page, page = int(query.get("per_page", "100")), int(query.get("page", "1"))
+            total = len(body)
+            body = body[(page - 1) * per_page: page * per_page]
+            if page * per_page < total:
+                nxt = request.url.copy_merge_params({"page": str(page + 1)})
+                headers["link"] = f'<{nxt}>; rel="next"'
+        if self.etags:
+            etag = '"' + hashlib.sha1(json.dumps([body, headers], sort_keys=True).encode()).hexdigest() + '"'
+            if request.headers.get("if-none-match") == etag:
+                self.not_modified += 1
+                return httpx.Response(304, headers={"etag": etag})
+            headers["etag"] = etag
+        return httpx.Response(200, json=body, headers=headers)
+
+
+@pytest.fixture
+def github() -> FakeGitHub:
+    return FakeGitHub()
+
+
+@pytest.fixture
+def transport(github) -> httpx.MockTransport:
+    return httpx.MockTransport(github.handler)

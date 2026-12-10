@@ -17,6 +17,7 @@ it tests them black-box, over HTTP, like any client's agent.
 | App | What it is | Local URL |
 |---|---|---|
 | [`agent-registry`](agent-registry) | Agent registry: catalogue of the agents (from their agent cards) and a token-guarded gateway; see [docs/agent-registry.md](docs/agent-registry.md) | http://127.0.0.1:8900/agents |
+| [`repo-tracker`](repo-tracker) | Repo tracker: follows git repositories (commits, merges, branches, tags, PRs, issues and defects, releases) into an append-only event log (no LLM); see [docs/repo-tracker.md](docs/repo-tracker.md) | http://127.0.0.1:8950/events |
 | [`chat-assistant`](chat-assistant) | Customer chat assistant (login, MCP tools, LLM) | http://127.0.0.1:8000 |
 | [`claims-agent`](claims-agent) | Event-driven back-office claims agent (no UI) | http://127.0.0.1:8100 |
 | [`expense-agent`](expense-agent) | Event-driven back-office expense agent (no UI): plain model plus MCP tools | http://127.0.0.1:8700 |
