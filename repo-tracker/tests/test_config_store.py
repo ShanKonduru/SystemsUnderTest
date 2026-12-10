@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from repo_tracker.config import Settings
+from repo_tracker.config import Settings, parse_tokens
 from repo_tracker.db import Database, upgrade
 from repo_tracker.repos import RepoSpec, parse_repo, parse_repos
 from repo_tracker.store import Event, Store
@@ -114,3 +114,29 @@ def test_store_reopens_existing_database(settings):
     upgrade(again)                       # already at head: nothing to do
     assert Store(again).count() == 1
     again.close()
+
+
+def test_a_token_per_github_account(monkeypatch, settings):
+    monkeypatch.setenv("TRACKER_GITHUB_TOKENS", " ShanKonduru:tok_a , acme:tok_b,")
+    monkeypatch.setenv("TRACKER_GITHUB_TOKEN", "tok_default")
+    s = Settings()
+    assert s.github_tokens == {"shankonduru": "tok_a", "acme": "tok_b"}
+    assert s.github_token_for("shankonduru/VandV4MedTec") == "tok_a"
+    assert s.github_token_for("Acme/widgets") == "tok_b"
+    assert s.github_token_for("someone/else") == "tok_default"
+    assert parse_tokens("") == {}
+    for bad in ("acme", "acme:", ":tok", "acme:x,ACME:y"):
+        with pytest.raises(ValueError, match="TRACKER_GITHUB_TOKENS"):
+            parse_tokens(bad)
+    # the host gets its owner's token, for the API and for git
+    from repo_tracker.hosts import make_host
+    from repo_tracker.repos import RepoSpec as Spec
+    settings.github_tokens, settings.github_token = {"acme": "tok_b"}, "tok_default"
+    store = Store(Database(settings.database))
+    host = make_host(Spec("github", "acme/widgets", "acme/widgets"), settings, store)
+    assert host.token == "tok_b" and host.http.headers["authorization"] == "Bearer tok_b"
+    host.close()
+    other = make_host(Spec("github", "zed/x", "zed/x"), settings, store)
+    assert other.token == "tok_default"
+    other.close()
+    store.db.close()

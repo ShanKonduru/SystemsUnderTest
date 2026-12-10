@@ -79,6 +79,7 @@ requests, issues and releases as they are now).
 |---|---|---|
 | `TRACKER_REPOS` | — | Comma-separated: `owner/name` or `github:owner/name` (GitHub: git + PRs, issues, releases), `git:<url or path>` (any remote, git only) |
 | `TRACKER_GITHUB_TOKEN` | `GITHUB_TOKEN` | Read access to private repositories; raises the API limit from 60 to 5000 requests an hour. Sent to git as an HTTP header, never on a command line |
+| `TRACKER_GITHUB_TOKENS` | � | A token per owner account, `owner:token,owner2:token2`, for repositories of several accounts: a fine-grained token reaches only the repositories of the account that made it. Owners not listed use `TRACKER_GITHUB_TOKEN` |
 | `TRACKER_POLL_SECONDS` | `300` | Seconds between polls; `0` = only on `POST /sync` or the `sync` command |
 | `TRACKER_TOKEN` | — | Needed by `POST /sync`; empty = refused |
 | `TRACKER_DEFECT_LABELS` | `bug,defect` | Issues with any of these labels (any case) are defects |

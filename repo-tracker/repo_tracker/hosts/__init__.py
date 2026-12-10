@@ -16,7 +16,7 @@ __all__ = ["CloneHost", "GitHubHost", "Host", "HostError", "RateLimited", "Snaps
 def make_host(spec: RepoSpec, settings: Settings, store: Store,
               transport: httpx.BaseTransport | None = None) -> Host:
     if spec.provider == "github":
-        return GitHubHost(spec.location, store, token=settings.github_token, api=settings.github_api,
+        return GitHubHost(spec.location, store, token=settings.github_token_for(spec.location), api=settings.github_api,
                           git_base=settings.github_git, timeout=settings.http_timeout, transport=transport)
     if spec.provider == "clone":
         return CloneHost(spec.location)

@@ -12,7 +12,8 @@
 #               "Authorization: Bearer <TRACKER_MCP_TOKEN>" (refused while the token is empty).
 #
 # Needs in the root .env: TRACKER_DB_PASSWORD (letters and digits: it goes into a URL), TRACKER_REPOS,
-# TRACKER_TOKEN, and TRACKER_GITHUB_TOKEN for private GitHub repositories. To use another database, set
+# TRACKER_TOKEN, and TRACKER_GITHUB_TOKEN for private GitHub repositories (TRACKER_GITHUB_TOKENS=owner:token,...
+# when they belong to several accounts). To use another database, set
 # TRACKER_DOCKER_DATABASE_URL (any SQLAlchemy URL the container can reach); the db service is then unused.
 # (TRACKER_DATABASE_URL in .env is for runs on the host, e.g. postgresql+psycopg://tracker:...@127.0.0.1:5433/tracker.)
 name: harbor-repo-tracker
@@ -55,6 +56,7 @@ services:
       TRACKER_POLL_SECONDS: ${TRACKER_POLL_SECONDS:-300}
       TRACKER_TOKEN: ${TRACKER_TOKEN:-}
       TRACKER_GITHUB_TOKEN: ${TRACKER_GITHUB_TOKEN:-}
+      TRACKER_GITHUB_TOKENS: ${TRACKER_GITHUB_TOKENS:-}
       TRACKER_DEFECT_LABELS: ${TRACKER_DEFECT_LABELS:-bug,defect}
       TRACKER_BACKFILL_COMMITS: ${TRACKER_BACKFILL_COMMITS:-0}
       TRACKER_GRAPH: ${TRACKER_GRAPH:-1}

@@ -29,7 +29,7 @@ PG_URL = os.environ.get("TRACKER_TEST_DATABASE_URL", "").strip()
 def database_url(monkeypatch, tmp_path) -> str:
     """The test's database, also in TRACKER_DATABASE_URL so the CLI and Settings() find it."""
     for name in list(os.environ):
-        if name.startswith(("TRACKER_EMBED", "TRACKER_DB_")) or name == "TRACKER_DATABASE_URL":
+        if name.startswith(("TRACKER_EMBED", "TRACKER_DB_", "TRACKER_GITHUB_TOKEN")) or name == "TRACKER_DATABASE_URL":
             monkeypatch.delenv(name)
     if not PG_URL:
         return ""
@@ -109,6 +109,7 @@ def settings(tmp_path, database_url) -> Settings:
     s.poll_seconds = 0
     s.token = "tracktok"
     s.github_token = ""
+    s.github_tokens = {}
     s.github_api = API
     s.github_git = str(tmp_path / "remotes")
     s.defect_labels = frozenset({"bug", "defect"})

@@ -28,6 +28,22 @@ def _env(name: str, default: str = "") -> str:
     return os.environ.get(name, default).strip()
 
 
+def parse_tokens(value: str) -> dict[str, str]:
+    """TRACKER_GITHUB_TOKENS: "owner:token, owner2:token2" -> {"owner": "token", ...} (owners in lower case)."""
+    tokens: dict[str, str] = {}
+    for item in value.split(","):
+        if not item.strip():
+            continue
+        owner, sep, token = item.strip().partition(":")
+        owner, token = owner.strip().lower(), token.strip()
+        if not sep or not owner or not token:
+            raise ValueError("TRACKER_GITHUB_TOKENS entries are owner:token, comma-separated (an entry is not)")
+        if owner in tokens:
+            raise ValueError(f"TRACKER_GITHUB_TOKENS lists {owner} twice")
+        tokens[owner] = token
+    return tokens
+
+
 def _labels(value: str) -> frozenset[str]:
     return frozenset(x.strip().lower() for x in value.split(",") if x.strip())
 
@@ -49,6 +65,9 @@ class Settings:
     token: str = field(default_factory=lambda: _env("TRACKER_TOKEN"))
     # GitHub: a token raises the API limit from 60 to 5000 requests an hour and reaches private repositories
     github_token: str = field(default_factory=lambda: _env("TRACKER_GITHUB_TOKEN") or _env("GITHUB_TOKEN"))
+    # one token per owner account, for repositories of several accounts: a fine-grained token reaches only its own
+    # account's repositories. "owner:token,owner2:token2"; owners not listed use github_token
+    github_tokens: dict[str, str] = field(default_factory=lambda: parse_tokens(_env("TRACKER_GITHUB_TOKENS")))
     github_api: str = field(default_factory=lambda: _env("TRACKER_GITHUB_API", "https://api.github.com"))
     github_git: str = field(default_factory=lambda: _env("TRACKER_GITHUB_GIT", "https://github.com"))
     # issues carrying any of these labels are defects (issue events say "defect": true)
@@ -89,6 +108,11 @@ class Settings:
     @property
     def db_path(self) -> Path:
         return self.data_dir / "tracker.db"
+
+    def github_token_for(self, repo: str) -> str:
+        """The token for a GitHub repository "owner/name": its owner's own, else TRACKER_GITHUB_TOKEN."""
+        owner = repo.split("/", 1)[0].lower()
+        return self.github_tokens.get(owner, self.github_token)
 
     @property
     def database(self) -> str:
