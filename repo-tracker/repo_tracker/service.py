@@ -18,6 +18,10 @@ GET  /graph/commit?sha=  /graph/pull?number=  /graph/issue?number=  /graph/relea
 GET  /graph/suspects?number=&at=&limit=   the code an issue is most likely about, ranked with reasons
 GET  /graph/source?id=&at=             a symbol's source text
 
+GET  /ui/                              the browser UI (GET / redirects there): search, repositories, symbols with
+                                       their call graph and source, files, commits, pull requests, issues with
+                                       their suspects, releases, what changed between two points
+
 Vectors (TRACKER_EMBED=1, the default; refreshed after every graph build):
 GET  /search?q=&repo=&kind=&limit=     symbols, commits, pull requests, issues and releases most similar to q
                                        (kind: one or more of symbol,commit,pull,issue,release, comma-separated)
@@ -34,10 +38,13 @@ import asyncio
 import contextlib
 import hmac
 from collections.abc import AsyncIterator, Callable
+from pathlib import Path
 from typing import Any
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from harbor_agents.lock import single_writer
 
 from repo_tracker import __version__
@@ -48,6 +55,8 @@ from repo_tracker.graph import GraphQuery, NotFound
 from repo_tracker.store import Store
 from repo_tracker.sync import Report, Tracker
 from repo_tracker.vectors import KINDS, EmbedError
+
+UI = Path(__file__).resolve().parent / "ui"
 
 
 def create_app(settings: Settings | None = None, transport: httpx.BaseTransport | None = None) -> FastAPI:
@@ -85,6 +94,12 @@ def create_app(settings: Settings | None = None, transport: httpx.BaseTransport 
                 parts.close()
 
     app = FastAPI(title="Harbor repo tracker", version=__version__, lifespan=lifespan)
+    # the browser UI: a static page over this API (search, call graphs, files, history); read-only
+    app.mount("/ui", StaticFiles(directory=UI, html=True), name="ui")
+
+    @app.get("/", include_in_schema=False)
+    def root() -> RedirectResponse:
+        return RedirectResponse("/ui/")
 
     def require_token(request: Request) -> None:
         given = request.headers.get("x-tracker-token", "")

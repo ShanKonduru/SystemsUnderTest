@@ -231,6 +231,14 @@ model call is reported in the sync and retried next time. `SCRIPTED` with `LLM_S
 is a rule-based stand-in for offline runs. With Azure `gpt-4.1` on the 12 lab tickets, the analysis named the
 culprit's file first for 10 and its lines for 7.
 
+## Browser UI
+
+`http://127.0.0.1:8950/ui/` (`/` redirects there), served by the tracker itself, read-only, no build step
+(`repo_tracker/ui/`: `index.html`, `app.js`, `style.css`). Search by description across all repositories or one,
+repository overviews, symbols with their call graph (callers, callees, tests reaching it), source and history, files
+with imports and importers, commits, pull requests, issues with their ranked suspects, releases, and what changed
+between two revisions. It only calls the GET endpoints above, so it needs no token.
+
 ## MCP tools
 
 `python -m repo_tracker mcp` (stdio) or `mcp --http` (streamable HTTP at `127.0.0.1:9950/mcp`, `Authorization: Bearer

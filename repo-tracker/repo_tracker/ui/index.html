@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Repo tracker</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#/">Repo tracker</a>
+  <form id="topsearch" class="topsearch" role="search">
+    <input id="topq" type="search" name="q" placeholder="Search code, commits, PRs, issues…" aria-label="Search"
+           autocomplete="off">
+    <select id="toprepo" name="repo" aria-label="Repository"><option value="">All repositories</option></select>
+    <button type="submit">Search</button>
+  </form>
+  <span id="status" class="status" aria-live="polite"></span>
+</header>
+<main id="view" tabindex="-1"></main>
+<script src="app.js"></script>
+</body>
+</html>

@@ -102,3 +102,14 @@ def test_cli_sync_fails_on_errors(monkeypatch, settings, capsys, tmp_path):
     monkeypatch.setenv("TRACKER_DATA", str(settings.data_dir))
     assert main(["sync"]) == 1
     assert json.loads(capsys.readouterr().out)["ok"] is False
+
+
+def test_the_ui_is_served(tracked):
+    with TestClient(create_app(tracked)) as client:
+        root = client.get("/", follow_redirects=False)
+        assert root.status_code == 307 and root.headers["location"] == "/ui/"
+        page = client.get("/ui/")
+        assert page.status_code == 200 and '<script src="app.js">' in page.text
+        assert "function callGraph" in client.get("/ui/app.js").text
+        assert client.get("/ui/style.css").headers["content-type"].startswith("text/css")
+        assert "/ui/" not in client.get("/openapi.json").json()["paths"]
