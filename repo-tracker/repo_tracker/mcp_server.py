@@ -3,7 +3,7 @@
     python -m repo_tracker mcp                       stdio (e.g. claude mcp add repo-graph -- python -m repo_tracker mcp)
     python -m repo_tracker mcp --http [--port 9950]  streamable HTTP at /mcp; needs TRACKER_MCP_TOKEN as a bearer token
 
-Every tool reads tracker.db and graph.db (written by the tracker service) and the git mirrors; none writes. Each
+Every tool reads the tracker's database (written by the tracker service) and the git mirrors; none writes. Each
 takes `repo` (a key such as github:owner/name), optional when one repository is tracked, and most take `at` (a
 branch, tag or sha; default: the default branch's tip). Tool metadata says `kind: read` and the scope
 `graph:read`, as the other apps' tool servers do.
@@ -202,15 +202,17 @@ def http_app(settings: Settings, store: Store, graph: GraphStore) -> Any:
 
 
 def run(http: bool = False, host: str = "127.0.0.1", port: int = 9950) -> None:  # pragma: no cover - blocks
+    from repo_tracker.components import open_components
+
     settings = Settings()
-    store, graph = Store(settings.db_path), GraphStore(settings.graph_db_path)
+    parts = open_components(settings, graph=True, vectors=False)
+    assert parts.graph is not None
     try:
         if http:
             import uvicorn
 
-            uvicorn.run(http_app(settings, store, graph), host=host, port=port, log_level="warning")
+            uvicorn.run(http_app(settings, parts.store, parts.graph), host=host, port=port, log_level="warning")
         else:
-            build_server(settings, store, graph).run("stdio")
+            build_server(settings, parts.store, parts.graph).run("stdio")
     finally:
-        graph.close()
-        store.close()
+        parts.close()

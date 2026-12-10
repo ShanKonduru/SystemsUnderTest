@@ -161,13 +161,13 @@ def test_enricher_limits_and_failures(world, settings, store, graph, monkeypatch
     tracker, _ = world
     settings.enrich_kinds = frozenset({"commits"})
     settings.enrich_max = 2
-    graph.run("DELETE FROM cursors WHERE name = 'enrich'")
+    graph.run("DELETE FROM graph_cursors WHERE name = 'enrich'")
     enricher = Enricher(settings, store, graph, RulesLLM())
     mirror = tracker.mirror(GITHUB_SPEC)
     assert asyncio.run(enricher.run(GITHUB_SPEC, mirror))["commits"] == 2
     assert asyncio.run(enricher.run(GITHUB_SPEC, mirror))["commits"] == 2     # the rest, next time
     assert asyncio.run(enricher.run(GITHUB_SPEC, mirror))["commits"] == 0
-    graph.run("DELETE FROM cursors WHERE name = 'enrich'")
+    graph.run("DELETE FROM graph_cursors WHERE name = 'enrich'")
     with pytest.raises(TimeoutError):
         asyncio.run(Enricher(settings, store, graph, Broken()).run(GITHUB_SPEC, mirror))
     assert graph.cursor(KEY, "enrich") is None or int(graph.cursor(KEY, "enrich")) < store.last_seq()
@@ -180,7 +180,7 @@ def test_enricher_limits_and_failures(world, settings, store, graph, monkeypatch
     assert report.errors == [] and report.enriched == {"commits": 2, "pulls": 0, "issues": 0}
     assert "enriched" in report.as_dict()
     broken = Tracker(settings, store, transport, graph, llm=Broken())
-    graph.run("DELETE FROM cursors WHERE name = 'enrich'")
+    graph.run("DELETE FROM graph_cursors WHERE name = 'enrich'")
     assert broken.sync(GITHUB_SPEC).errors == ["enrich: TimeoutError: model unreachable"]
 
 

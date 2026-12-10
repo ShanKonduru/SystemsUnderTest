@@ -7,6 +7,10 @@ python-dotenv>=1.0
 pydantic>=2.7
 # the MCP query server
 mcp>=2.3
+# the database: SQLAlchemy + Alembic migrations; PostgreSQL (with pgvector) through psycopg, SQLite built in
+sqlalchemy>=2.0.36
+alembic>=1.14
+psycopg[binary]>=3.2
 # the code graph's parsers
 tree-sitter>=0.25
 tree-sitter-python>=0.23

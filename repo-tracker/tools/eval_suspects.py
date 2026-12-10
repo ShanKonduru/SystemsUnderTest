@@ -42,9 +42,9 @@ def _first(ranks: list[int]) -> str:
 def main(argv: list[str] | None = None) -> int:
     import yaml
 
+    from repo_tracker.components import open_components
     from repo_tracker.config import Settings
-    from repo_tracker.graph import GraphQuery, GraphStore, NotFound
-    from repo_tracker.store import Store
+    from repo_tracker.graph import GraphQuery, NotFound
     from repo_tracker.sync import Tracker
 
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -59,7 +59,9 @@ def main(argv: list[str] | None = None) -> int:
     tickets = {t["slug"]: t for t in entries}
     settings = Settings()
     spec = next(s for s in settings.repos if args.repo in (None, s.key))
-    graph, store = GraphStore(settings.graph_db_path), Store(settings.db_path)
+    parts = open_components(settings, graph=True, vectors=False)
+    graph, store = parts.graph, parts.store
+    assert graph is not None
     q = GraphQuery(graph, Tracker(settings, store).mirror(spec))
     by_title = _titles()
     issues = {i["title"]: i["number"] for i in q.issues(spec.key, limit=1000)}
@@ -107,8 +109,7 @@ def main(argv: list[str] | None = None) -> int:
           f"culprit lines for {line_hits}, introducing commit for {commit_hits}")
     if args.analyses:
         print(f"LLM analyses for {a_scored}: culprit file named for {a_file}, culprit lines for {a_line}")
-    graph.close()
-    store.close()
+    parts.close()
     return 0
 
 

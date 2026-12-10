@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import subprocess
+
 from conftest import GITHUB_SPEC, git_spec, raw_issue, raw_pull, raw_release
 
+from repo_tracker.hosts import CloneHost
 from repo_tracker.repos import RepoSpec
 from repo_tracker.sync import Tracker, diff_issue, diff_pull, diff_releases, utc
 
@@ -239,3 +242,24 @@ def test_diff_issue_and_releases():
     r1 = {"id": 1, "tag": "v1", "name": "v1", "prerelease": False, "created_at": "c", "published_at": None}
     assert [e.kind for e in diff_releases("r", {}, [r1])] == ["release.published"]
     assert diff_releases("r", {"1": r1}, [r1]) == []
+
+
+def test_a_working_copy_is_tracked_by_its_origin_branches(settings, store, upstream, tmp_path):
+    """clone:<path> mirrors what the working copy knows of its origin, whatever it has checked out locally."""
+    upstream.commit("One")
+    upstream.git("checkout", "--quiet", "-b", "feature/x")
+    upstream.commit("Feature")
+    upstream.git("checkout", "--quiet", "main")
+    upstream.publish()
+    work = tmp_path / "clone"
+    subprocess.run(["git", "clone", "--quiet", str(upstream.bare), str(work)], check=True)
+    subprocess.run(["git", "-C", str(work), "checkout", "--quiet", "-b", "local-only"], check=True)
+    spec = RepoSpec("clone", "clone", str(work))
+    report = Tracker(settings, store).sync(spec)
+    assert report.errors == []
+    assert sorted(store.refs(spec.key)) == ["refs/heads/feature/x", "refs/heads/main"]
+    assert store.repo(spec.key)["default_branch"] == "main"
+
+    # without origin/HEAD the checked-out branch is all git can say
+    subprocess.run(["git", "-C", str(work), "remote", "set-head", "origin", "--delete"], check=True)
+    assert CloneHost(str(work)).default_branch() is None

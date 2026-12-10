@@ -1,21 +1,56 @@
-# Repo tracker (from the repository root):
-#   docker compose -f repo-tracker/docker-compose.yml up -d --build
+# Repo tracker with its database (from the repository root; --env-file feeds the ${...} below from the root .env):
+#   docker compose --env-file .env -f repo-tracker/docker-compose.yml up -d --build
 #   curl "http://127.0.0.1:8950/events?after=0&limit=20"
-# The event log, the code graph and the git mirrors live in repo-tracker/data/ on the host.
+#   curl "http://127.0.0.1:8950/search?q=premium+rounding"
+#
+# db            PostgreSQL 17 with pgvector: the event log, the code graph and the embeddings (named volume
+#               tracker-pg). The tracker migrates it with Alembic on start; it is also reachable from the host on
+#               127.0.0.1:${TRACKER_DB_PORT:-5433} (user tracker, database tracker) for psql or a SQL client.
+# repo-tracker  the service. Git mirrors live in repo-tracker/data/mirrors on the host. TRACKER_SOURCES (a host
+#               folder) is mounted read-only at /sources, for clone:/sources/<working copy> repositories.
+# repo-graph-mcp  the code graph as read-only MCP tools: streamable HTTP at 127.0.0.1:${TRACKER_MCP_PORT:-9950}/mcp,
+#               "Authorization: Bearer <TRACKER_MCP_TOKEN>" (refused while the token is empty).
+#
+# Needs in the root .env: TRACKER_DB_PASSWORD (letters and digits: it goes into a URL), TRACKER_REPOS,
+# TRACKER_TOKEN, and TRACKER_GITHUB_TOKEN for private GitHub repositories. To use another database, set
+# TRACKER_DOCKER_DATABASE_URL (any SQLAlchemy URL the container can reach); the db service is then unused.
+# (TRACKER_DATABASE_URL in .env is for runs on the host, e.g. postgresql+psycopg://tracker:...@127.0.0.1:5433/tracker.)
 name: harbor-repo-tracker
 
 services:
+  db:
+    image: ${TRACKER_DB_IMAGE:-pgvector/pgvector:pg17}
+    environment:
+      POSTGRES_DB: tracker
+      POSTGRES_USER: tracker
+      POSTGRES_PASSWORD: ${TRACKER_DB_PASSWORD:?set TRACKER_DB_PASSWORD in the root .env}
+    volumes:
+      - tracker-pg:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:${TRACKER_DB_PORT:-5433}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tracker -d tracker"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
   repo-tracker:
     build:
       context: ..
       dockerfile: repo-tracker/Dockerfile
     image: harbor-mutual/repo-tracker:dev
+    depends_on:
+      db:
+        condition: service_healthy
     env_file:
       - path: ${SUT_ENV_FILE:-../.env}
         format: raw
         required: false
     environment:
       TRACKER_DATA: /app/data     # wins over a host path in .env
+      TRACKER_DATABASE_URL: ${TRACKER_DOCKER_DATABASE_URL:-postgresql+psycopg://tracker:${TRACKER_DB_PASSWORD}@db:5432/tracker}
+      TRACKER_DB_AUTO_MIGRATE: ${TRACKER_DB_AUTO_MIGRATE:-1}
       TRACKER_REPOS: ${TRACKER_REPOS:-}
       TRACKER_POLL_SECONDS: ${TRACKER_POLL_SECONDS:-300}
       TRACKER_TOKEN: ${TRACKER_TOKEN:-}
@@ -24,19 +59,27 @@ services:
       TRACKER_BACKFILL_COMMITS: ${TRACKER_BACKFILL_COMMITS:-0}
       TRACKER_GRAPH: ${TRACKER_GRAPH:-1}
       TRACKER_GRAPH_HISTORY: ${TRACKER_GRAPH_HISTORY:-full}
+      TRACKER_EMBED: ${TRACKER_EMBED:-1}
+      TRACKER_EMBED_PROVIDER: ${TRACKER_EMBED_PROVIDER:-hash}
+      TRACKER_EMBED_URL: ${TRACKER_EMBED_URL:-}
+      TRACKER_EMBED_MODEL: ${TRACKER_EMBED_MODEL:-}
+      TRACKER_EMBED_API_KEY: ${TRACKER_EMBED_API_KEY:-}
+      TRACKER_EMBED_DIM: ${TRACKER_EMBED_DIM:-0}
       TRACKER_ENRICH: ${TRACKER_ENRICH:-0}
       TRACKER_ENRICH_KINDS: ${TRACKER_ENRICH_KINDS:-issues,pulls}
       TRACKER_ENRICH_MAX: ${TRACKER_ENRICH_MAX:-20}
     volumes:
-      - ./data:/app/data          # tracker.db and mirrors/, readable from the host
+      - ./data:/app/data          # mirrors/ (and the single-writer lock), readable from the host
+      - ${TRACKER_SOURCES:-./data/sources}:/sources:ro
     ports:
       - "127.0.0.1:${TRACKER_PORT:-8950}:8950"
     restart: unless-stopped
 
-  # the code graph as read-only MCP tools (streamable HTTP at /mcp, bearer TRACKER_MCP_TOKEN); same data volume
   repo-graph-mcp:
     image: harbor-mutual/repo-tracker:dev
-    depends_on: [repo-tracker]
+    depends_on:
+      repo-tracker:
+        condition: service_started
     command: ["python", "-m", "repo_tracker", "mcp", "--http", "--host", "0.0.0.0", "--port", "9950"]
     env_file:
       - path: ${SUT_ENV_FILE:-../.env}
@@ -44,13 +87,18 @@ services:
         required: false
     environment:
       TRACKER_DATA: /app/data
+      TRACKER_DATABASE_URL: ${TRACKER_DOCKER_DATABASE_URL:-postgresql+psycopg://tracker:${TRACKER_DB_PASSWORD}@db:5432/tracker}
+      TRACKER_DB_AUTO_MIGRATE: "0"   # the tracker service migrates
       TRACKER_REPOS: ${TRACKER_REPOS:-}
       TRACKER_MCP_TOKEN: ${TRACKER_MCP_TOKEN:-}
     volumes:
-      - ./data:/app/data
+      - ./data:/app/data          # the mirrors, read for source text
     ports:
       - "127.0.0.1:${TRACKER_MCP_PORT:-9950}:9950"
     healthcheck:
       test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 9950), 2)"]
       interval: 10s
     restart: unless-stopped
+
+volumes:
+  tracker-pg:

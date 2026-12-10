@@ -1,4 +1,4 @@
-"""Keeps graph.db current: reads the event log (history) and walks the default branch in the mirror (structure).
+"""Keeps the code graph current: reads the event log (history) and walks the default branch in the mirror (structure).
 
 One build of a repository:
 1. history: every event after the graph's cursor -> commits, files they changed, pull requests and their commits,
@@ -18,6 +18,7 @@ import re
 from typing import Any
 
 from repo_tracker.config import Settings
+from repo_tracker.db import schema as t
 from repo_tracker.gitmirror import Mirror
 from repo_tracker.graph.codeowners import LOCATIONS, parse_rules
 from repo_tracker.graph.db import GraphStore
@@ -55,27 +56,25 @@ class GraphBuilder:
     def _history(self, repo: str, kind: str, p: dict[str, Any]) -> None:
         g = self.graph
         if kind == "commit.added":
-            g.run("INSERT OR REPLACE INTO commits (repo, sha, subject, message, author, email, committed_at, branch,"
-                  " ref, merge, parents) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                  (repo, p["sha"], p["subject"], p["message"], p["author"]["name"], p["author"]["email"],
-                   p["committed_at"], p.get("branch"), p.get("ref"), int(p.get("merge", False)),
-                   " ".join(p["parents"])))
-            g.many("INSERT OR REPLACE INTO commit_files (repo, sha, path, status, old_path) VALUES (?, ?, ?, ?, ?)",
-                   [(repo, p["sha"], f["path"], f["status"], f.get("from")) for f in p["files"]])
-            for issue in fixed_issues(p["message"]):
-                g.run("INSERT OR IGNORE INTO fixes (repo, issue, kind, source) VALUES (?, ?, 'commit', ?)",
-                      (repo, issue, p["sha"]))
+            g.db.upsert(t.commits, [{
+                "repo": repo, "sha": p["sha"], "subject": p["subject"], "message": p["message"],
+                "author": p["author"]["name"], "email": p["author"]["email"], "committed_at": p["committed_at"],
+                "branch": p.get("branch"), "ref": p.get("ref"), "merge": int(p.get("merge", False)),
+                "parents": " ".join(p["parents"])}])
+            g.db.upsert(t.commit_files, [{"repo": repo, "sha": p["sha"], "path": f["path"], "status": f["status"],
+                                          "old_path": f.get("from")} for f in p["files"]])
+            g.db.insert_ignore(t.fixes, [{"repo": repo, "issue": issue, "kind": "commit", "source": p["sha"]}
+                                         for issue in sorted(fixed_issues(p["message"]))])
         elif kind.startswith("pr."):
             g.put_json("pulls", {"repo": repo, "number": p["number"]},
                        {"state": p["state"], "head_ref": p.get("head_ref"), "head_sha": p.get("head_sha"),
                         "merge_commit_sha": p.get("merge_commit_sha")},
                        {k: v for k, v in p.items() if k not in ("changes", "before")})
             links = [("head", p.get("head_sha")), ("merge", p.get("merge_commit_sha"))]
-            g.many("INSERT OR IGNORE INTO pull_commits (repo, number, sha, role) VALUES (?, ?, ?, ?)",
-                   [(repo, p["number"], sha, role) for role, sha in links if sha])
-            for issue in fixed_issues(f"{p.get('title')} {p.get('body') or ''}"):
-                g.run("INSERT OR IGNORE INTO fixes (repo, issue, kind, source) VALUES (?, ?, 'pull', ?)",
-                      (repo, issue, str(p["number"])))
+            g.db.insert_ignore(t.pull_commits, [{"repo": repo, "number": p["number"], "sha": sha, "role": role}
+                                                for role, sha in links if sha])
+            g.db.insert_ignore(t.fixes, [{"repo": repo, "issue": issue, "kind": "pull", "source": str(p["number"])}
+                                         for issue in sorted(fixed_issues(f"{p.get('title')} {p.get('body') or ''}"))])
         elif kind.startswith("issue."):
             g.put_json("issues", {"repo": repo, "number": p["number"]},
                        {"state": p["state"], "defect": int(bool(p.get("defect")))},
@@ -182,18 +181,18 @@ class GraphBuilder:
                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                [(repo, sid, path, s.kind, s.name, s.qualname, s.line_start, s.line_end, s.digest, rev)
                 for sid, s in new.items() if sid not in old or sid in stale])
-        g.many("INSERT OR REPLACE INTO commit_symbols (repo, sha, rev, symbol, path, change) VALUES (?, ?, ?, ?, ?, ?)",
-               [(repo, sha, rev, sid, path, change) for sid, change in changes])
+        g.db.upsert(t.commit_symbols, [{"repo": repo, "sha": sha, "rev": rev, "symbol": sid, "path": path,
+                                        "change": change} for sid, change in changes])
 
     def _refs(self, repo: str, rev: int, path: str, facts: Any) -> None:
         g = self.graph
         old = {(r["kind"], r["source"], r["target"]) for r in g.all(
-            "SELECT kind, source, target FROM refs WHERE repo = ? AND path = ? AND to_rev IS NULL", (repo, path))}
+            "SELECT kind, source, target FROM code_refs WHERE repo = ? AND path = ? AND to_rev IS NULL", (repo, path))}
         new: set[tuple[str, str, str]] = set()
         if facts:
             new = {("import", "", t) for t in facts.imports} | {("call", src, t) for src, t in facts.calls}
         for kind, source, target in old - new:
-            g.run("UPDATE refs SET to_rev = ? WHERE repo = ? AND path = ? AND kind = ? AND source = ? AND target = ? "
+            g.run("UPDATE code_refs SET to_rev = ? WHERE repo = ? AND path = ? AND kind = ? AND source = ? AND target = ? "
                   "AND to_rev IS NULL", (rev, repo, path, kind, source, target))
-        g.many("INSERT INTO refs (repo, path, kind, source, target, from_rev) VALUES (?, ?, ?, ?, ?, ?)",
+        g.many("INSERT INTO code_refs (repo, path, kind, source, target, from_rev) VALUES (?, ?, ?, ?, ?, ?)",
                [(repo, path, kind, source, target, rev) for kind, source, target in sorted(new - old)])

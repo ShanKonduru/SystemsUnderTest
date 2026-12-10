@@ -21,6 +21,9 @@ except ImportError:  # pragma: no cover
     pass
 
 
+_OFF = ("0", "false", "no", "off")
+
+
 def _env(name: str, default: str = "") -> str:
     return os.environ.get(name, default).strip()
 
@@ -33,8 +36,13 @@ def _labels(value: str) -> frozenset[str]:
 class Settings:
     # the repositories to track (see repos.py for the syntax)
     repos: list[RepoSpec] = field(default_factory=lambda: parse_repos(_env("TRACKER_REPOS")))
-    # where the event log (tracker.db) and the git mirrors (mirrors/) live
+    # where the git mirrors (mirrors/) live, and the SQLite database when no TRACKER_DATABASE_URL is set
     data_dir: Path = field(default_factory=lambda: Path(_env("TRACKER_DATA") or PROJECT_ROOT / "data"))
+    # any SQLAlchemy URL: postgresql+psycopg://user:pass@host:5432/tracker (Docker), sqlite:///path/tracker.db;
+    # empty = SQLite in data_dir/tracker.db. Holds the event log, the code graph and the embeddings.
+    database_url: str = field(default_factory=lambda: _env("TRACKER_DATABASE_URL"))
+    # upgrade the database to the newest Alembic migration on start (0 = leave it to `python -m repo_tracker db`)
+    db_auto_migrate: bool = field(default_factory=lambda: _env("TRACKER_DB_AUTO_MIGRATE", "1") not in _OFF)
     # seconds between polls of every repository; 0 = only when asked (POST /sync, python -m repo_tracker sync)
     poll_seconds: float = field(default_factory=lambda: float(_env("TRACKER_POLL_SECONDS", "300")))
     # POST /sync needs it; with none configured the service refuses every write request
@@ -50,16 +58,26 @@ class Settings:
     backfill_commits: int = field(default_factory=lambda: int(_env("TRACKER_BACKFILL_COMMITS", "0")))
     # the code graph (graph.db): built after every sync; "full" replays the default branch's history on the first
     # build, "tip" parses only its current tip
-    graph_enabled: bool = field(default_factory=lambda: _env("TRACKER_GRAPH", "1") not in ("0", "false", "no"))
+    graph_enabled: bool = field(default_factory=lambda: _env("TRACKER_GRAPH", "1") not in _OFF)
     graph_history: str = field(default_factory=lambda: _env("TRACKER_GRAPH_HISTORY", "full").lower())
     # path segments (node_modules) or globs (*.min.js, docs/*) left out of the graph
     graph_exclude: tuple[str, ...] = field(default_factory=lambda: tuple(x.strip() for x in _env(
         "TRACKER_GRAPH_EXCLUDE", ".git,node_modules,.venv,venv,__pycache__,dist,build,bin,obj,*.min.js").split(",")
         if x.strip()))
     graph_max_file_kb: int = field(default_factory=lambda: int(_env("TRACKER_GRAPH_MAX_FILE_KB", "512")))
+    # embeddings of symbols, commits, pull requests, issues and releases, refreshed after every graph build
+    # (needs the graph). provider: hash (offline, deterministic, the default), openai (any OpenAI-compatible
+    # /embeddings endpoint: OpenAI, Ollama, LM Studio, vLLM) or azure (an Azure OpenAI deployment's URL)
+    embed_enabled: bool = field(default_factory=lambda: _env("TRACKER_EMBED", "1") not in _OFF)
+    embed_provider: str = field(default_factory=lambda: _env("TRACKER_EMBED_PROVIDER", "hash").lower())
+    embed_url: str = field(default_factory=lambda: _env("TRACKER_EMBED_URL"))
+    embed_model: str = field(default_factory=lambda: _env("TRACKER_EMBED_MODEL"))
+    embed_api_key: str = field(default_factory=lambda: _env("TRACKER_EMBED_API_KEY"))
+    embed_dim: int = field(default_factory=lambda: int(_env("TRACKER_EMBED_DIM", "0")))
+    embed_batch: int = field(default_factory=lambda: int(_env("TRACKER_EMBED_BATCH", "64")))
     # the enricher (an LLM; off by default): what it analyses and how many subjects per sync at most. The model is
     # TRACKER_LLM_PROVIDER, else DEFAULT_LLM_PROVIDER (harbor_llm)
-    enrich_enabled: bool = field(default_factory=lambda: _env("TRACKER_ENRICH", "0") in ("1", "true", "yes"))
+    enrich_enabled: bool = field(default_factory=lambda: _env("TRACKER_ENRICH", "0") in ("1", "true", "yes", "on"))
     enrich_kinds: frozenset[str] = field(default_factory=lambda: _labels(_env("TRACKER_ENRICH_KINDS",
                                                                               "issues,pulls")))
     enrich_max: int = field(default_factory=lambda: int(_env("TRACKER_ENRICH_MAX", "20")))
@@ -73,8 +91,9 @@ class Settings:
         return self.data_dir / "tracker.db"
 
     @property
-    def graph_db_path(self) -> Path:
-        return self.data_dir / "graph.db"
+    def database(self) -> str:
+        """The database URL in effect."""
+        return self.database_url or f"sqlite:///{self.db_path.as_posix()}"
 
     @property
     def mirrors_dir(self) -> Path:

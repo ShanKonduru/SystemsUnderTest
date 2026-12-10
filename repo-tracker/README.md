@@ -1,12 +1,32 @@
 # Repo tracker
 
 Follows one or more git repositories and keeps an append-only log of everything that happens in them: commits,
-merges, branches, tags, pull requests, issues (defects among them) and releases, builds a **code graph** of them
-from that log, ranks the code each defect is most likely about, and serves it all as **MCP tools** (phases 1-3 of
-[docs/repo-tracker.md](../docs/repo-tracker.md)). An optional **enricher** (an LLM, off by default) summarizes
-changes and analyses defects. Ports 8950 (HTTP) and 9950 (MCP over HTTP).
+merges, branches, tags, pull requests, issues (defects among them) and releases, builds a **code graph** of them from
+that log, embeds what the graph knows into a **vector index** for similarity search, ranks the code each defect is
+most likely about, and serves it all as **MCP tools** (phases 1-3 of [docs/repo-tracker.md](../docs/repo-tracker.md)).
+An optional **enricher** (an LLM, off by default) summarizes changes and analyses defects. Everything lives
+in one database: **PostgreSQL with pgvector** under Docker, SQLite by default on the host, any SQLAlchemy URL in
+general; the schema is changed only through **Alembic** migrations. Ports 8950 (HTTP) and 9950 (MCP over HTTP).
 
-## Run
+## Run with Docker (PostgreSQL + pgvector)
+
+In the root `.env`: `TRACKER_DB_PASSWORD` (letters and digits), `TRACKER_REPOS`, `TRACKER_TOKEN`, and for private
+GitHub repositories `TRACKER_GITHUB_TOKEN`. Then, from the repository root:
+
+```bat
+docker compose --env-file .env -f repo-tracker\docker-compose.yml up -d --build
+curl http://127.0.0.1:8950/healthz
+curl -X POST -H "Authorization: Bearer %TRACKER_TOKEN%" http://127.0.0.1:8950/sync
+curl "http://127.0.0.1:8950/search?q=premium+rounding&kind=symbol,commit"
+```
+
+Two containers: `db` (PostgreSQL 17 + pgvector, volume `tracker-pg`, on `127.0.0.1:5433` for psql or a SQL client:
+user and database `tracker`) and `repo-tracker` (migrates the database on start, then polls). Git mirrors stay in
+`repo-tracker/data/mirrors` on the host. `TRACKER_SOURCES` (a host folder) is mounted read-only at `/sources`, for
+working copies tracked as `clone:/sources/<folder>` (see below). `TRACKER_DB_IMAGE` replaces the database image
+(e.g. a mirror registry).
+
+## Run on the host
 
 ```bat
 cd repo-tracker
@@ -20,10 +40,38 @@ set TRACKER_REPOS=ShanKonduru/SystemsUnderTest
 .venv\Scripts\python -m repo_tracker graph suspects 39       :: the code issue #39 is most likely about
 .venv\Scripts\python -m repo_tracker mcp                     :: the MCP query server on stdio (--http for port 9950)
 claude mcp add repo-graph -- D:\...\repo-tracker\.venv\Scripts\python -m repo_tracker mcp   :: use it from Claude Code
+.venv\Scripts\python -m repo_tracker search "premium rounding" --kind symbol
 ```
 
-Docker (from the repository root): `docker compose -f repo-tracker/docker-compose.yml up -d --build`. Needs `git`
-on the PATH when run outside Docker.
+Without `TRACKER_DATABASE_URL` this uses SQLite in `data/tracker.db`; to use the Docker database from the host,
+`set TRACKER_DATABASE_URL=postgresql+psycopg://tracker:<password>@127.0.0.1:5433/tracker`. Needs `git` on the PATH.
+
+## Database and migrations
+
+Every table is defined once, in `repo_tracker/db/schema.py` (SQLAlchemy Core): the event log (`events`, `repos`,
+`refs`, `items`, `cursors`, `http_cache`), the code graph (`revisions`, `files`, `symbols`, `code_refs`, `owners`,
+`commits`, `commit_files`, `commit_symbols`, `pulls`, `pull_commits`, `issues`, `fixes`, `releases`,
+`graph_cursors`) and `embeddings`. Migrations are in `repo_tracker/migrations/versions` (Alembic). The service and
+every command upgrade the database to the newest migration when they open it (`TRACKER_DB_AUTO_MIGRATE=0` turns
+that off). To change the schema:
+
+```bat
+:: 1. edit repo_tracker\db\schema.py   2. write the migration from the difference   3. read it, then apply it
+.venv\Scripts\python -m repo_tracker db revision -m "add pull request reviewers" --autogenerate
+.venv\Scripts\python -m repo_tracker db upgrade
+.venv\Scripts\python -m repo_tracker db current            :: also: history, downgrade <rev>
+```
+
+(`alembic upgrade head` and `alembic revision --autogenerate` from `repo-tracker/` do the same; `alembic.ini` takes
+the URL from `TRACKER_DATABASE_URL`.) A test fails when `schema.py` and the migrations disagree. The tracker's SQL
+is portable (`?` placeholders, no dialect functions; upserts use each dialect's `ON CONFLICT`), so PostgreSQL and
+SQLite run the same code and the same tests; another SQLAlchemy database works with a delete-then-insert upsert.
+Times are ISO text and documents JSON text on every database.
+
+To change database: point `TRACKER_DATABASE_URL` (host) or `TRACKER_DOCKER_DATABASE_URL` (container) at it; the
+first start creates the schema. Nothing moves data between databases: the graph and the vectors are derived and
+rebuild themselves, and the log is rebuilt by the first sync from the repositories (git history in full; pull
+requests, issues and releases as they are now).
 
 ## Configuration (root `.env`)
 
@@ -35,7 +83,11 @@ on the PATH when run outside Docker.
 | `TRACKER_TOKEN` | — | Needed by `POST /sync`; empty = refused |
 | `TRACKER_DEFECT_LABELS` | `bug,defect` | Issues with any of these labels (any case) are defects |
 | `TRACKER_BACKFILL_COMMITS` | `0` | First sync of a repository: log at most this many of its newest commits (`0` = all) |
-| `TRACKER_DATA` | `repo-tracker/data` | `tracker.db` (the log), `graph.db` (the code graph) and `mirrors/` (bare clones) |
+| `TRACKER_DATABASE_URL` | SQLite `data/tracker.db` | Any SQLAlchemy URL; Docker sets `postgresql+psycopg://tracker:...@db:5432/tracker` |
+| `TRACKER_DB_AUTO_MIGRATE` | `1` | Upgrade the database to the newest migration on start |
+| `TRACKER_DB_PASSWORD`, `TRACKER_DB_PORT` | —, `5433` | Docker only: the `db` container's password and its port on 127.0.0.1 |
+| `TRACKER_SOURCES` | `repo-tracker/data/sources` | Docker only: host folder mounted read-only at `/sources` (for `clone:` repositories) |
+| `TRACKER_DATA` | `repo-tracker/data` | `mirrors/` (bare clones), the single-writer lock, and the SQLite database when no URL is set |
 | `TRACKER_GRAPH` | `1` | Build the code graph after every sync (`0` = off) |
 | `TRACKER_GRAPH_HISTORY` | `full` | First build: `full` replays the default branch's history, `tip` parses only its tip |
 | `TRACKER_GRAPH_EXCLUDE` | `.git,node_modules,.venv,venv,__pycache__,dist,build,bin,obj,*.min.js` | Path segments or globs left out of the graph |
@@ -46,14 +98,20 @@ on the PATH when run outside Docker.
 | `TRACKER_LLM_PROVIDER` | `DEFAULT_LLM_PROVIDER` | The enricher's model (harbor_llm: ANTHROPIC, AZURE, OPENAI, ..., SCRIPTED) |
 | `TRACKER_MCP_TOKEN` | — | Bearer token of the MCP server over HTTP; empty = refused (stdio needs none) |
 | `TRACKER_GITHUB_API`, `TRACKER_GITHUB_GIT` | `https://api.github.com`, `https://github.com` | For GitHub Enterprise |
+| `TRACKER_EMBED` | `1` | Refresh the vector index after every graph build (`0` = off) |
+| `TRACKER_EMBED_PROVIDER` | `hash` | `hash` (offline, lexical), `openai` (any OpenAI-compatible `/embeddings`: OpenAI, Ollama, LM Studio, vLLM) or `azure` (an Azure OpenAI deployment) |
+| `TRACKER_EMBED_URL`, `TRACKER_EMBED_MODEL`, `TRACKER_EMBED_API_KEY` | — | The model's endpoint (OpenAI's by default; Azure: the deployment's full `.../embeddings?api-version=` URL), name and key |
+| `TRACKER_EMBED_DIM` | `256` for `hash`, the model's own otherwise | Vector size (models that accept `dimensions`) |
+| `TRACKER_EMBED_BATCH` | `64` | Texts per embedding request |
 
 ## How it works
 
 Each sync of a repository:
 
-1. **git**: fetches `refs/heads/*` and `refs/tags/*` into a bare mirror, compares the tips with the last sync and
-   logs new commits (each once, on the first ref that brought it, default branch first), merges, and branch and
-   tag changes. A non-fast-forward update is `forced: true`.
+1. **git**: fetches `refs/heads/*` and `refs/tags/*` into a bare mirror (for a `clone:` working copy, its
+   `refs/remotes/origin/*` as branches, with `origin/HEAD` as the default branch), compares the tips with the last
+   sync and logs new commits (each once, on the first ref that brought it, default branch first), merges, and branch
+   and tag changes. A non-fast-forward update is `forced: true`.
 2. **host**: lists pull requests and issues updated since the last cursor and all releases, normalizes them
    (`hosts/base.py`), and diffs each against its last snapshot. Every GET is conditional (ETag), so an unchanged
    listing costs no API quota. A rate limit stops the host steps for that round; git still runs.
@@ -83,17 +141,18 @@ known), `observed_at` and `payload`.
 
 | Endpoint | What |
 |---|---|
-| `GET /healthz` | Status, tracked repositories, last seq, whether a sync is running |
+| `GET /healthz` | Status, tracked repositories, last seq, whether a sync is running, the database's dialect and migration, the embedding model |
 | `GET /repos`, `GET /repos/{key}` | Default branch, last sync, last error, event count |
 | `GET /events?after=&repo=&kind=&limit=` | The log, oldest first; `kind` is exact or a family (`pr.*`); `limit` 1-1000; answer has `last_seq` to pass as the next `after` |
 | `POST /sync[?repo=]` | Sync now; `Authorization: Bearer <TRACKER_TOKEN>` or `X-Tracker-Token` |
 
-One service per database: it holds a single-writer lock beside `tracker.db` (as does the `sync` command).
+One service per data folder: it holds a single-writer lock in `TRACKER_DATA` (as do the `sync`, `graph build` and
+`vectors` commands), whatever the database.
 
 ## Code graph
 
-`graph.db` is derived: delete it and the next sync (or `python -m repo_tracker graph build`) rebuilds it from the log
-and the mirrors.
+The graph is derived: `python -m repo_tracker graph reset [--repo KEY]` empties it, and the next sync (or
+`python -m repo_tracker graph build`) rebuilds it from the log and the mirrors.
 
 - **Structure** (files, symbols, imports, calls, CODEOWNERS) is versioned along the default branch: each
   first-parent commit is a revision, and each row says from which revision to which it was true. Any branch, tag or
@@ -124,6 +183,27 @@ and the mirrors.
 The CLI asks the same questions: `python -m repo_tracker graph stats|find|symbol|callers|callees|tests|file|changes|
 commit|pull|issue|release ... [--repo KEY] [--at REF]`.
 
+## Vector index
+
+After every graph build each repository's documents are recomputed and only those whose text changed are embedded
+again: **symbols** live at the default branch's tip (kind, qualified name, path and the first 60 lines of their
+source), **commits** (message and changed files), **pull requests** and **issues** (title, state, labels, defect
+flag) and **releases**. Symbols gone from the tip are deleted. Each vector carries its model's name, so two models
+never mix: a new model re-embeds everything, and `vectors clear --model <old>` drops the old rows.
+
+The default `hash` embedder is offline and deterministic: it splits identifiers and hashes words and word pairs,
+so it matches shared words, not meaning. It is what the tests use and enough to try the search; for real use set
+`TRACKER_EMBED_PROVIDER=openai` (e.g. Ollama: `TRACKER_EMBED_URL=http://host.docker.internal:11434/v1/embeddings`,
+`TRACKER_EMBED_MODEL=nomic-embed-text`) or `azure`. On PostgreSQL the search runs in the database (pgvector cosine
+distance); elsewhere in Python. The `vector` column has no fixed size so models of any size share it; for a large
+index add an HNSW index for your model's size in a migration (see `vectors/index.py`).
+
+| Endpoint / command | Answer |
+|---|---|
+| `GET /search?q=&repo=&kind=&limit=` / `python -m repo_tracker search "q" [--repo] [--kind symbol,commit] [--limit]` | The most similar documents: repo, kind, key (symbol id, sha, number, release id), title, ref (`path:line`, sha, URL, tag), score (cosine similarity) |
+| `GET /vectors` / `python -m repo_tracker vectors stats` | Documents by repository, model and kind |
+| `python -m repo_tracker vectors refresh [--repo]` / `vectors clear [--repo] [--model]` | Embed what changed now (no fetch) / delete embeddings |
+
 ## Suspects for a defect
 
 `GET /graph/suspects?number=N` (MCP `suspects_for_issue`, CLI `graph suspects N`) ranks, without a model, the code
@@ -145,7 +225,7 @@ the model, through `harbor_llm` structured output, for
 - an analysis of each defect: classification, summary, component, severity, suspects and suspect commits with
   reasons, confidence, what is missing. The model sees the top 12 suspects with their source; a suspect or commit it
   names that it was not shown is dropped (`dropped` counts them).
-Analyses are stored in `graph.db` and returned by the commit, pull request and issue queries (`analysis`). A failed
+Analyses are stored in the `analyses` table and returned by the commit, pull request and issue queries (`analysis`). A failed
 model call is reported in the sync and retried next time. `SCRIPTED` with `LLM_SCRIPT=repo_tracker.enrich.policy:factory`
 is a rule-based stand-in for offline runs. With Azure `gpt-4.1` on the 12 lab tickets, the analysis named the
 culprit's file first for 10 and its lines for 7.
@@ -167,5 +247,7 @@ add it to `hosts.make_host` and its name to `repos.PROVIDERS`. Azure DevOps and 
 ## Tests
 
 `python -m pytest -q --cov` (95% branch coverage gate; install `pytest pytest-asyncio pytest-cov ruff`), `ruff check
-repo_tracker tests`. Offline: the git and graph tests build real repositories in a temporary folder, GitHub is a
-fake.
+repo_tracker tests`. Offline: the git and graph tests build real repositories in a temporary folder, GitHub and the
+embedding APIs are fakes. The suite runs on SQLite; with `TRACKER_TEST_DATABASE_URL` set to a PostgreSQL database
+that has pgvector (e.g. the `db` container: `postgresql+psycopg://tracker:<password>@127.0.0.1:5433/tracker_test`)
+the same tests run there, each one dropping and re-migrating that database's `public` schema. CI runs both.

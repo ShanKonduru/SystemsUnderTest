@@ -1,6 +1,7 @@
 # Repo tracker, code graph and change agents: design and build plan
 
-Status: phases 1-3 done (2026-12-10). The app is [`repo-tracker/`](../repo-tracker) (port 8950).
+Status: phases 1-3 done (2026-12-10). After phase 2 the tracker moved onto PostgreSQL + pgvector with SQLAlchemy
+and Alembic, with a vector index of the graph; phase 3 (suspects, enricher, MCP tools) is built on that storage. The app is [`repo-tracker/`](../repo-tracker) (port 8950).
 
 ## Goal
 
@@ -24,8 +25,9 @@ through draft pull requests that people review.
 
 | Phase | What | Where | LLM |
 |---|---|---|---|
-| 1 (done) | Watcher and event log: git mirror, GitHub PRs/issues/releases, SQLite log, HTTP and CLI | `repo-tracker/` | no |
+| 1 (done) | Watcher and event log: git mirror, GitHub PRs/issues/releases, the log, HTTP and CLI | `repo-tracker/` | no |
 | 2 (done) | Code graph: structure (file, module, class, function, test; defines, imports, calls, tests, owned-by) and history (commit, PR, issue, release; touches, part-of, fixes, released-in, introduced-by), versioned by commit so it can be read as of any tag; updated incrementally from the log | `repo-tracker/` (consumer of the log) | no |
+| 2b (done) | One database for log, graph and vectors (SQLAlchemy Core, Alembic, PostgreSQL + pgvector in Docker, SQLite on the host); vector index of symbols, commits, PRs, issues and releases with a pluggable embedder (offline `hash`, OpenAI-compatible, Azure OpenAI); `/search` | `repo-tracker/` | no (a model only if configured) |
 | 3 (done) | Suspects for a defect (ranked without a model), enricher (commit/PR summaries, defect analyses from the ranked suspects and their source) and the MCP query server (19 read-only tools, stdio or HTTP) | `repo-tracker/` (`graph/suspects.py`, `enrich/`, `mcp_server.py`) | enricher only, off by default |
 | 4 | Fix agent: triage, locate, fix in an isolated worktree, verify with the repository's own tests/lint/coverage, open a **draft** PR | new agent | yes |
 | 5 | Feature agent: small spec-driven changes, same verify and draft-PR path | new agent | yes |
@@ -34,10 +36,17 @@ through draft pull requests that people review.
 
 - **Polling, not webhooks:** everything here binds to `127.0.0.1`, so GitHub cannot reach it. Conditional GETs
   (ETag) make an unchanged poll free of API quota.
-- **SQLite** for the log and (phase 2) the graph, with recursive queries; move to a graph database only if queries
-  become the bottleneck.
+- **One relational database** for the log, the graph and the vectors: PostgreSQL with pgvector under Docker, SQLite
+  on the host and in the tests, any SQLAlchemy URL in principle. The schema lives once in `db/schema.py` and
+  changes only through Alembic migrations; the SQL stays portable so both databases run the same code and tests.
+  Move the graph to a graph database only if queries become the bottleneck.
+- **Vectors beside the rows they describe** (pgvector, not a separate vector store): one backup, one transaction,
+  joins with the graph. Each vector records its model, and the column has no fixed size, so a model can be swapped
+  without a migration; an HNSW index per model is a migration when the index grows.
 - **GitHub first;** Azure DevOps and Bitbucket plug in behind `hosts.base.Host`, which every provider normalizes to.
-  `git:` repositories get the git half (commits, branches, tags, merges) from any remote.
+  `git:` repositories get the git half (commits, branches, tags, merges) from any remote; `clone:` repositories
+  get it from a local working copy's `origin` branches, for remotes the tracker has no credentials for (the
+  Azure DevOps repositories today).
 - **Imports and calls are resolved when queried, not when built:** a target added later still resolves, and the
   graph stays syntactic (no type checking); each caller carries a confidence so the agents can weigh it.
 - **The log is the contract between phases:** the graph builder (in process) and the agents

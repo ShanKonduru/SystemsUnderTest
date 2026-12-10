@@ -152,7 +152,7 @@ class GraphQuery:
 
     def _direct_imports(self, repo: str, rev: int, path: str) -> set[str]:
         index = self.index(repo, rev)
-        targets = self._live("refs", repo, rev, "path = ? AND kind = 'import'", (path,), "target")
+        targets = self._live("code_refs", repo, rev, "path = ? AND kind = 'import'", (path,), "target")
         return {hit for t in targets for hit in resolve(t["target"], path, index.langs.get(path), index)}
 
     def imports_of(self, repo: str, rev: int, path: str) -> set[str]:
@@ -177,9 +177,9 @@ class GraphQuery:
     def stats(self, repo: str, at: str | None = None) -> dict[str, Any]:
         r = self.rev(repo, at)
         rev = r["rev"]
-        langs = self._live("files", repo, rev, columns="lang, COUNT(*) AS n", where="1 GROUP BY lang")
-        kinds = self._live("symbols", repo, rev, columns="kind, COUNT(*) AS n", where="1 GROUP BY kind")
-        refs = self._live("refs", repo, rev, columns="kind, COUNT(*) AS n", where="1 GROUP BY kind")
+        langs = self._live("files", repo, rev, columns="lang, COUNT(*) AS n", where="1 = 1 GROUP BY lang")
+        kinds = self._live("symbols", repo, rev, columns="kind, COUNT(*) AS n", where="1 = 1 GROUP BY kind")
+        refs = self._live("code_refs", repo, rev, columns="kind, COUNT(*) AS n", where="1 = 1 GROUP BY kind")
         return {"repo": repo, "rev": rev, "sha": r["sha"], "committed_at": r["committed_at"],
                 "revisions": len(self.g.revisions(repo)),
                 "files": {(x["lang"] or "other"): x["n"] for x in langs},
@@ -222,7 +222,7 @@ class GraphQuery:
         namespace = self._live("files", repo, rev, "path = ?", (s["path"],), "namespace")
         own_ns = namespace[0]["namespace"] if namespace else None
         out, ambiguous = [], 0
-        for ref in self._live("refs", repo, rev, "kind = 'call' AND target = ?", (s["name"],), "path, source"):
+        for ref in self._live("code_refs", repo, rev, "kind = 'call' AND target = ?", (s["name"],), "path, source"):
             if ref["path"] == s["path"] and f"{ref['path']}::{ref['source']}" == s["id"]:
                 continue                                  # recursion
             caller_file = self._live("files", repo, rev, "path = ?", (ref["path"],), "namespace")
@@ -247,7 +247,7 @@ class GraphQuery:
         s = self._symbol_row(repo, rev, sid)
         imported = self.imports_of(repo, rev, s["path"])
         out = []
-        for ref in self._live("refs", repo, rev, "kind = 'call' AND path = ? AND source = ?",
+        for ref in self._live("code_refs", repo, rev, "kind = 'call' AND path = ? AND source = ?",
                               (s["path"], s["qualname"]), "target"):
             matches = self._live("symbols", repo, rev, "name = ? AND kind != 'test'", (ref["target"],),
                                  "id, path")
@@ -286,7 +286,7 @@ class GraphQuery:
         return {"symbol": sid, "rev": rev, "tests": sorted(tests.values(), key=lambda t: (t["depth"], t["id"]))}
 
     def owners(self, repo: str, rev: int, path: str) -> list[str]:
-        rules = self._live("owners", repo, rev, "1 ORDER BY ord", columns="pattern, owners")
+        rules = self._live("owners", repo, rev, "1 = 1 ORDER BY ord", columns="pattern, owners")
         return owners_of(path, [(r["pattern"], r["owners"].split()) for r in rules])
 
     def symbol(self, repo: str, sid: str, at: str | None = None) -> dict[str, Any]:
@@ -310,12 +310,15 @@ class GraphQuery:
         if not rows:
             raise NotFound(f"no file {path!r} at revision {rev}")
         index = self.index(repo, rev)
-        targets = [t["target"] for t in self._live("refs", repo, rev, "path = ? AND kind = 'import' ORDER BY target",
+        targets = [t["target"] for t in self._live("code_refs", repo, rev, "path = ? AND kind = 'import' ORDER BY target",
                                                    (path,), "target")]
         imports = [{"target": t, "files": resolve(t, path, rows[0]["lang"], index)} for t in targets]
         stem = posixpath.splitext(path.rsplit("/", 1)[-1])[0]
-        candidates = self._live("refs", repo, rev, "kind = 'import' AND (target LIKE ? OR target = ?)",
-                                (f"%{stem}%", rows[0]["namespace"] or "\0"), "DISTINCT path")
+        namespace = rows[0]["namespace"]
+        candidates = self._live("code_refs", repo, rev,
+                                "kind = 'import' AND (target LIKE ? OR target = ?)" if namespace else
+                                "kind = 'import' AND target LIKE ?",
+                                (f"%{stem}%", namespace) if namespace else (f"%{stem}%",), "DISTINCT path")
         importers = sorted(c["path"] for c in candidates if path in self.imports_of(repo, rev, c["path"]))
         symbols = self._live("symbols", repo, rev, "path = ? ORDER BY line_start", (path,))
         return {"path": path, "lang": rows[0]["lang"], "namespace": rows[0]["namespace"], "blob": rows[0]["blob"],
@@ -334,7 +337,7 @@ class GraphQuery:
             rows = self.g.all("SELECT cf.sha, cf.status AS change, c.committed_at, c.subject, c.branch "
                               "FROM commit_files cf JOIN commits c ON c.repo = cf.repo AND c.sha = cf.sha "
                               "WHERE cf.repo = ? AND (cf.path = ? OR cf.old_path = ?) "
-                              "ORDER BY c.committed_at DESC LIMIT ?", (repo, path, path, limit))
+                              "ORDER BY c.committed_at DESC NULLS LAST LIMIT ?", (repo, path, path, limit))
         return [{**dict(r), "pulls": self._pulls_of(repo, r["sha"])} for r in rows]
 
     def _pulls_of(self, repo: str, sha: str) -> list[int]:
@@ -349,7 +352,7 @@ class GraphQuery:
         return {**dict(rows[0]), "merge": bool(rows[0]["merge"])} if rows else {"sha": sha}
 
     def _released_in(self, repo: str, sha: str) -> dict[str, Any] | None:
-        releases = self.g.all("SELECT tag, published_at FROM releases WHERE repo = ? ORDER BY published_at, id",
+        releases = self.g.all("SELECT tag, published_at FROM releases WHERE repo = ? ORDER BY published_at NULLS FIRST, id",
                               (repo,))
         for rel in releases:
             tagged = self.mirror.rev_parse(f"refs/tags/{rel['tag']}")
@@ -382,7 +385,8 @@ class GraphQuery:
         p = json.loads(rows[0]["snapshot"])
         shas = [r[0] for r in self.g.all(
             "SELECT sha FROM pull_commits WHERE repo = ? AND number = ? UNION "
-            "SELECT sha FROM commits WHERE repo = ? AND branch = ?", (repo, number, repo, p.get("head_ref")))]
+            "SELECT sha FROM commits WHERE repo = ? AND branch = ? ORDER BY 1",
+            (repo, number, repo, p.get("head_ref")))]
         commits = sorted((self._commit_brief(repo, s) for s in shas), key=lambda c: c.get("committed_at") or "")
         files = self.g.all(f"SELECT DISTINCT path FROM commit_files WHERE repo = ? AND sha IN "
                            f"({','.join('?' * len(shas))}) ORDER BY path", (repo, *shas)) if shas else []

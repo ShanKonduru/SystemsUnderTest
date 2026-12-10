@@ -16,7 +16,7 @@ VandV4MedTec V&V workbench tests. `rca-lab/` holds the tickets for the RCA agent
 | `common/harbor_llm` | `harbor_llm` (src layout) | Shared LLM factory used by every app | — |
 | `common/harbor_agents` | `harbor_agents` (src layout) | Agent registry library: agent spec and card, discovery, episode stores, single-writer lock, shared secret file, conformance checks, trace context and token/cost attributes | — |
 | `agent-registry` | `agent_registry` | Agent registry service: catalogue of the agents read from their cards, token-guarded gateway for event agents with a span per episode; **no LLM** | 8900 |
-| `repo-tracker` | `repo_tracker` | Repo tracker: git mirrors and GitHub polling (commits, merges, branches, tags, PRs, issues/defects, releases) into an append-only SQLite event log, a code graph built from it (tree-sitter, versioned by commit), suspects for defects, an optional LLM enricher and MCP tools; phases 1-3 of `docs/repo-tracker.md` | 8950, 9950 (MCP) |
+| `repo-tracker` | `repo_tracker` | Repo tracker: git mirrors, GitHub polling and working copies (commits, merges, branches, tags, PRs, issues/defects, releases) into an append-only event log, a code graph built from it (tree-sitter, versioned by commit) and a vector index of the graph; suspects for defects, an optional LLM enricher and read-only MCP tools; one database (SQLAlchemy + Alembic; PostgreSQL + pgvector in Docker, SQLite on the host); phases 1-3 of `docs/repo-tracker.md` | 8950, 9950 (MCP), 5433 (its database) |
 | `chat-assistant` | `insurance_copilot` | Customer chat: intent routing → plan → MCP tool loop, SQLite | 8000 |
 | `claims-agent` | `claims_agent` | Event-driven back-office agent, no chat; agent + MCP tool server | 8100, 9100 |
 | `expense-agent` | `expense_agent` | Event-driven expense agent, no chat, no host guards (plain model + tools); agent + MCP tool server | 8700, 9700 |
@@ -53,7 +53,7 @@ py -3.12 -m venv .venv
 | `common/harbor_llm` | `ruff check src tests` and `mypy` (strict) | `python -m pytest -q --cov` (install with `-e ".[all,dev]"`) |
 | `common/harbor_agents` | `ruff check src tests` and `mypy` (strict) | `python -m pytest -q --cov` (install with `-e ../harbor_llm -e ".[redis,dev]"`) |
 | `agent-registry` | `ruff check agent_registry tests` | `python -m pytest -q --cov` (install: `-e ../common/harbor_agents -r requirements.txt pytest pytest-asyncio pytest-cov ruff`) |
-| `repo-tracker` | `ruff check repo_tracker tests tools` | `python -m pytest -q --cov` (install: `-e "../common/harbor_llm[all]" -e ../common/harbor_agents -r requirements.txt pytest pytest-asyncio pytest-cov ruff`; needs `git` on the PATH). Local, needs the lab key: `python tools\eval_suspects.py [--analyses]` |
+| `repo-tracker` | `ruff check repo_tracker tests tools` | `python -m pytest -q --cov` on SQLite; set `TRACKER_TEST_DATABASE_URL` to a pgvector database to run it on PostgreSQL (CI does both). Install: `-e "../common/harbor_llm[all]" -e ../common/harbor_agents -r requirements.txt pytest pytest-asyncio pytest-cov ruff`; needs `git` on the PATH. Local, needs the lab key: `python tools\eval_suspects.py [--analyses]`. Schema change: edit `repo_tracker/db/schema.py`, then `python -m repo_tracker db revision -m "..." --autogenerate` |
 | `chat-assistant` | `ruff check insurance_copilot tests` | `python -m pytest -q --cov --cov-fail-under=95` |
 | `claims-agent` | `ruff check claims_agent tests` | `python -m pytest -q --cov` |
 | `expense-agent` | `ruff check expense_agent tests` | `python -m pytest -q --cov` |
@@ -235,15 +235,23 @@ fetches `refs/heads/*` and `refs/tags/*` into a bare mirror (`gitmirror.py`; a t
 issues and releases with conditional GETs and diffs normalized snapshots (`hosts/base.py` is the provider-neutral
 shape; GitHub is `hosts/github.py`, Azure DevOps and Bitbucket go there later). State and the events it produced are
 written in one transaction and event ids are content hashes, so re-runs never duplicate; `seq` is the consumers'
-cursor (`GET /events?after=`). The log is the contract for the later phases: they read it, never the host. The code
-graph (`graph/`, `graph.db`, derived: deleting it rebuilds) consumes the log for history and walks the default
-branch's first-parent commits in the mirror for structure; rows carry `from_rev`/`to_rev`, so every query takes
-`at=`. Parsers are per-language rule sets over tree-sitter nodes (`graph/languages.py`); imports and calls are stored
-as written and resolved at query time (`graph/query.py`), callers with a confidence. Phase 3: `graph/suspects.py`
-ranks code for an issue without a model; `enrich/` (off unless `TRACKER_ENRICH=1`, model via `TRACKER_LLM_PROVIDER`,
-scripted policy `repo_tracker.enrich.policy:factory`) stores summaries and defect analyses in `graph.db`, keeping
-only suspects it was shown; `mcp_server.py` serves the graph as read-only MCP tools (stdio, or HTTP on 9950 with
-`TRACKER_MCP_TOKEN`). `tools/eval_suspects.py` is the only code that reads the lab's answer key.
+cursor (`GET /events?after=`). The log is the contract for the later phases: they read it, never the host.
+The code graph (`graph/`, derived: `graph reset` empties it and the next build replays the log) consumes the log for
+history and walks the default branch's first-parent commits in the mirror for structure; rows carry
+`from_rev`/`to_rev`, so every query takes `at=`. Parsers are per-language rule sets over tree-sitter nodes
+(`graph/languages.py`); imports and calls are stored as written and resolved at query time (`graph/query.py`),
+callers with a confidence. The vector index (`vectors/`, derived too) embeds the tip's symbols, commits, PRs, issues
+and releases after each graph build, re-embedding only changed text; the embedder is `TRACKER_EMBED_PROVIDER`
+(`hash` offline by default, `openai`-compatible or `azure`). All three live in one database: every table is defined
+once in `db/schema.py` and changed only by an Alembic migration (`repo_tracker/migrations`, applied on start; a test
+fails if schema and migrations drift); SQL stays portable (`?` placeholders via `db.Database`, upserts through
+`upsert`/`insert_ignore`) so PostgreSQL and SQLite run the same code. `clone:<path>` tracks a local working copy's
+`origin` branches (the Docker stack mounts `TRACKER_SOURCES` read-only at `/sources`). Phase 3:
+`graph/suspects.py` ranks code and data files for an issue without a model; `enrich/` (off unless
+`TRACKER_ENRICH=1`, model via `TRACKER_LLM_PROVIDER`, scripted policy `repo_tracker.enrich.policy:factory`) stores
+summaries and defect analyses in the `analyses` table, keeping only suspects it was shown; `mcp_server.py` serves the
+graph as read-only MCP tools (stdio, or HTTP on 9950 with `TRACKER_MCP_TOKEN`). `tools/eval_suspects.py` is the only
+code that reads the RCA lab's answer key.
 
 **Production logs.** `scriptgen-agent`, `claims-agent`, `expense-agent`, `chat-assistant` and `multi-agent-desk`
 each have `tools/production_logs.py`, which runs the real agent over a simulated production period (rule-based model, modelled clock, tokens, faults
