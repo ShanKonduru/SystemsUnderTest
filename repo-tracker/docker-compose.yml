@@ -93,6 +93,13 @@ services:
       TRACKER_DB_AUTO_MIGRATE: "0"   # the tracker service migrates
       TRACKER_REPOS: ${TRACKER_REPOS:-}
       TRACKER_MCP_TOKEN: ${TRACKER_MCP_TOKEN:-}
+      # search_code embeds the query with the tracker's model: keep these as in the repo-tracker service
+      TRACKER_EMBED: ${TRACKER_EMBED:-1}
+      TRACKER_EMBED_PROVIDER: ${TRACKER_EMBED_PROVIDER:-hash}
+      TRACKER_EMBED_URL: ${TRACKER_EMBED_URL:-}
+      TRACKER_EMBED_MODEL: ${TRACKER_EMBED_MODEL:-}
+      TRACKER_EMBED_API_KEY: ${TRACKER_EMBED_API_KEY:-}
+      TRACKER_EMBED_DIM: ${TRACKER_EMBED_DIM:-0}
     volumes:
       - ./data:/app/data          # the mirrors, read for source text
     ports:

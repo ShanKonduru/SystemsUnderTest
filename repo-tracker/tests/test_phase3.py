@@ -221,7 +221,8 @@ async def test_mcp_tools(world, settings, store, graph, upstream):
         assert sorted(tools) == sorted([
             "list_repos", "graph_stats", "find_symbol", "get_symbol", "get_source", "read_file", "callers_of",
             "callees_of", "tests_for", "get_file", "history_of", "what_changed_between", "get_commit",
-            "get_pull_request", "list_issues", "get_issue", "suspects_for_issue", "get_release", "recent_events"])
+            "get_pull_request", "list_issues", "get_issue", "suspects_for_issue", "get_release", "recent_events",
+            "search_code"])
         assert all(t.meta == {"kind": "read", "scopes": ["graph:read"]} and t.annotations.read_only_hint
                    for t in tools.values())
 
@@ -261,6 +262,37 @@ async def test_mcp_tools(world, settings, store, graph, upstream):
     async with Client(build_server(settings, store, graph)) as client:
         result = await client.call_tool("graph_stats", {})
         assert result.is_error and "several repositories" in result.content[0].text
+
+
+async def test_mcp_search_code(world, settings, store, graph, db, monkeypatch):
+    from repo_tracker.vectors import EmbedError, HashEmbedder, VectorIndex
+
+    settings.repos = [GITHUB_SPEC]
+    tracker, _ = world
+    vectors = VectorIndex(db, HashEmbedder(64))
+    vectors.refresh(KEY, tracker.mirror(GITHUB_SPEC))
+    async with Client(build_server(settings, store, graph, vectors)) as client:
+        async def call(**args: Any) -> Any:
+            return _data(await client.call_tool("search_code", args))
+
+        found = await call(query="def load save", kinds=["symbol"], limit=2)
+        assert found["model"] == "hash-64" and found["hits"][0]["key"] == "pkg/load.py::load"
+        assert len(found["hits"]) == 2 and all(h["kind"] == "symbol" for h in found["hits"])
+        assert (await call(query="bug", repo=KEY, kinds=["issue"]))["hits"][0]["key"] == "7"
+        assert len((await call(query="save"))["hits"]) == 10
+        for args, message in [({"query": "x", "repo": "git:other"}, "not tracked"),
+                              ({"query": "x", "kinds": ["nope"]}, "")]:
+            result = await client.call_tool("search_code", args)
+            assert result.is_error and message in result.content[0].text
+
+        def broken(self, texts):
+            raise EmbedError("the model is down")
+        monkeypatch.setattr(HashEmbedder, "embed", broken)
+        result = await client.call_tool("search_code", {"query": "x"})
+        assert result.is_error and "the model is down" in result.content[0].text
+    async with Client(build_server(settings, store, graph)) as client:
+        result = await client.call_tool("search_code", {"query": "x"})
+        assert result.is_error and "vector index is off" in result.content[0].text
 
 
 def test_mcp_over_http_needs_the_token(world, settings, store, graph):

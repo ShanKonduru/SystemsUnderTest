@@ -237,8 +237,10 @@ culprit's file first for 10 and its lines for 7.
 <TRACKER_MCP_TOKEN>`; in Docker the `repo-graph-mcp` service). Read-only (`meta.kind: read`, scope `graph:read`):
 `list_repos`, `graph_stats`, `find_symbol`, `get_symbol`, `get_source`, `read_file`, `callers_of`, `callees_of`,
 `tests_for`, `get_file`, `history_of`, `what_changed_between`, `get_commit`, `get_pull_request`, `list_issues`,
-`get_issue`, `suspects_for_issue`, `get_release`, `recent_events`. Each takes `repo` (optional with one repository)
-and most take `at`.
+`get_issue`, `suspects_for_issue`, `get_release`, `recent_events`, and `search_code` (similarity search over the
+vector index, like `GET /search`: `query`, `repo` optional to search them all, `kinds`, `limit`). Each takes `repo`
+(optional with one repository) and most take `at`. The `repo-graph-mcp` service gets the same `TRACKER_EMBED_*`
+settings as the tracker, so `search_code` embeds queries with the model the index was built with.
 
 ## Adding a host
 

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import hmac
 from collections.abc import Callable
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
@@ -24,6 +24,7 @@ from repo_tracker.config import Settings
 from repo_tracker.graph import GraphQuery, GraphStore, NotFound
 from repo_tracker.store import Store
 from repo_tracker.sync import Tracker
+from repo_tracker.vectors import EmbedError, VectorIndex
 
 READ = ToolAnnotations(read_only_hint=True, open_world_hint=False)
 META = {"kind": "read", "scopes": ["graph:read"]}
@@ -33,13 +34,18 @@ At = Annotated[str | None, Field(description="Branch, tag or commit sha; omit fo
 SymbolId = Annotated[str, Field(description="Symbol id: <path>::<qualified name>, as find_symbol returns it")]
 
 
-def build_server(settings: Settings, store: Store, graph: GraphStore) -> MCPServer:
+Kind = Literal["symbol", "commit", "pull", "issue", "release"]
+
+
+def build_server(settings: Settings, store: Store, graph: GraphStore,
+                 vectors: VectorIndex | None = None) -> MCPServer:
     tracker = Tracker(settings, store)
     queries = {spec.key: GraphQuery(graph, tracker.mirror(spec)) for spec in settings.repos}
     server = MCPServer(
         "repo-graph",
         instructions="Read-only code graph of the tracked repositories: symbols, callers, tests, files, history, "
-                     "pull requests, issues and their suspects. Start with list_repos or find_symbol.",
+                     "pull requests, issues and their suspects. Start with list_repos, find_symbol (by name) or "
+                     "search_code (by description).",
         log_level="WARNING",
     )
 
@@ -161,6 +167,25 @@ def build_server(settings: Settings, store: Store, graph: GraphStore) -> MCPServ
         return ask(repo, lambda q, r: q.release(r, tag))
 
     @tool
+    def search_code(query: Annotated[str, Field(description="What to look for, in words: a behaviour, an error, "
+                                                            "a concept, names")],
+                    repo: Annotated[str | None, Field(description="Repository key; omit to search them all")] = None,
+                    kinds: Annotated[list[Kind] | None, Field(description="Only these kinds; omit for all")] = None,
+                    limit: Annotated[int, Field(ge=1, le=100)] = 10) -> dict[str, Any]:
+        """Similarity search over the embedded graph: symbols (at the tip), commits, pull requests, issues and
+        releases most like the query, best first. score is the cosine similarity. A symbol hit's key is a
+        symbol_id for get_symbol, get_source and callers_of; a commit's key is its sha."""
+        if vectors is None:
+            raise ToolError("the vector index is off (TRACKER_EMBED=0 or TRACKER_GRAPH=0)")
+        if repo is not None and repo not in queries:
+            raise ToolError(f"{repo} is not tracked; tracked: {sorted(queries)}")
+        try:
+            hits = vectors.search(query, repo, list(kinds) if kinds else None, limit)
+        except EmbedError as exc:
+            raise ToolError(str(exc)) from exc
+        return {"model": vectors.model, "hits": hits}
+
+    @tool
     def recent_events(after: int = 0, repo: Repo = None,
                       kind: Annotated[str | None, Field(description='An event kind or family, e.g. "pr.*"')] = None,
                       limit: int = 100) -> dict[str, Any]:
@@ -192,10 +217,10 @@ class TokenGate:
         await self.app(scope, receive, send)
 
 
-def http_app(settings: Settings, store: Store, graph: GraphStore) -> Any:
+def http_app(settings: Settings, store: Store, graph: GraphStore, vectors: VectorIndex | None = None) -> Any:
     from mcp.server.transport_security import TransportSecuritySettings
 
-    server = build_server(settings, store, graph)
+    server = build_server(settings, store, graph, vectors)
     security = TransportSecuritySettings(enable_dns_rebinding_protection=True,
                                          allowed_hosts=["127.0.0.1:*", "localhost:*", "[::1]:*"])
     return TokenGate(server.streamable_http_app(transport_security=security), settings.mcp_token)
@@ -205,14 +230,15 @@ def run(http: bool = False, host: str = "127.0.0.1", port: int = 9950) -> None: 
     from repo_tracker.components import open_components
 
     settings = Settings()
-    parts = open_components(settings, graph=True, vectors=False)
+    parts = open_components(settings, graph=True)     # vectors as TRACKER_EMBED says: search_code needs them
     assert parts.graph is not None
     try:
         if http:
             import uvicorn
 
-            uvicorn.run(http_app(settings, parts.store, parts.graph), host=host, port=port, log_level="warning")
+            uvicorn.run(http_app(settings, parts.store, parts.graph, parts.vectors), host=host, port=port,
+                        log_level="warning")
         else:
-            build_server(settings, parts.store, parts.graph).run("stdio")
+            build_server(settings, parts.store, parts.graph, parts.vectors).run("stdio")
     finally:
         parts.close()
