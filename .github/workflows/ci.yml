@@ -669,11 +669,46 @@ jobs:
       - name: defect matrix (every planted defect is caught)
         run: .venv\Scripts\python tools\defect_matrix.py
 
+  # Windows services: two on .NET 8, two on .NET 10. Runners are Administrator, so the suite also installs each
+  # service under the Service Control Manager (tests\test_windows_service.py).
+  sut-windows-services:
+    name: windows services (.NET 8 and 10)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: cmd
+        working-directory: windows-services
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73  # v6.1.0
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - name: build the services (warnings are errors)
+        run: build.bat
+      - name: self-tests
+        run: |
+          for %%s in (DocumentIntake PremiumScheduler NotificationRelay ServiceMonitor) do bin\%%s\Harbor%%s.exe --self-test || exit /b 1
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
+        with:
+          python-version: "3.12"
+      - name: the suite environment
+        run: |
+          python -m venv .venv || exit /b 1
+          .venv\Scripts\python -m pip install -r requirements-test.txt || exit /b 1
+          .venv\Scripts\ruff check tests tools
+      - name: suite, with the services installed under the SCM
+        run: .venv\Scripts\python -m pytest -q --no-build
+      - name: defect matrix (every planted defect is caught)
+        run: .venv\Scripts\python tools\defect_matrix.py
+
   # After every app's tests pass on main: publish the images TruAssure's pilot tests run (black-box, over HTTP).
   # Tags: sha-<commit> (what TruAssure pins) and latest.
   publish-images:
     name: publish images
-    needs: [sut-llm-factory, sut-agent-registry-lib, sut-agent-registry, deploy-smoke, sut-chat-assistant, sut-claims-agent, sut-expense-agent, sut-scriptgen-agent, sut-multi-agent-desk, sut-automation-lab, sut-billing-service, sut-policy-desk, sut-pharmacy-assist, sut-pharmacy-assist-client, sut-claims-workbench, sut-certificate-desk, sut-fleet-desk]
+    needs: [sut-llm-factory, sut-agent-registry-lib, sut-agent-registry, deploy-smoke, sut-chat-assistant, sut-claims-agent, sut-expense-agent, sut-scriptgen-agent, sut-multi-agent-desk, sut-automation-lab, sut-billing-service, sut-policy-desk, sut-pharmacy-assist, sut-pharmacy-assist-client, sut-claims-workbench, sut-certificate-desk, sut-fleet-desk, sut-windows-services]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

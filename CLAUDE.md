@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Demo "systems under test" (SUT) for the fictitious insurer **Harbor Mutual**, which the separate TruAssure project
 tests **black-box** (it never imports this code): eight independent Python apps over HTTP, three Windows desktop apps driven
-through UI Automation (WinForms, WPF, native Win32), one Electron desktop app, a dispensing-cabinet station (containerised server and digital twin plus a WinForms touch
+through UI Automation (WinForms, WPF, native Win32), one Electron desktop app, four Windows services (.NET 8 and .NET 10), a dispensing-cabinet station (containerised server and digital twin plus a WinForms touch
 client), plus one shared library. `refox/` is not a Harbor Mutual app: it is a fictitious pulse oximeter that the
 VandV4MedTec V&V workbench tests. `rca-lab/` holds the tickets for the RCA agent, whose target is
 `billing-service`:
@@ -28,6 +28,7 @@ VandV4MedTec V&V workbench tests. `rca-lab/` holds the tickets for the RCA agent
 | `claims-workbench` | Electron (`harbor-claims-workbench`, Node) + three suites | Claims adjuster workbench: inbox, one window per claim, estimates, fraud screen, decisions, native menus and dialogs; baseline suites in Playwright, WebdriverIO and pywinauto; **no LLM, no image** | — |
 | `certificate-desk` | C++ (`CertificateDesk`, raw Win32 API) + pytest suite | Certificates of insurance: native Win32 controls (list view, date picker, SysLink), menu, message boxes, Save dialog; baseline suite in pywinauto; **no LLM, no image** | — |
 | `fleet-desk` | C# WPF (.NET 10, `FleetDesk`) + pytest suite | Commercial fleet vehicles and rating: TreeView, virtualized DataGrid, templated ListBox, PasswordBox, async rating; baseline suite in pywinauto; **no LLM, no image** | — |
+| `windows-services` | C# (.NET 8: `DocumentIntake`, `PremiumScheduler`; .NET 10: `NotificationRelay`, `ServiceMonitor`) on a shared `Harbor.ServiceKit` + pytest suite | Windows services (SCM or console mode): folder intake, nightly billing run, e-mail/SMS relay, health monitor with alerts; **no LLM, no image** | 8721-8724 |
 | `refox` | `refox` | RefOx, a fictitious simulated pulse oximeter (not a medical device) for the VandV4MedTec workbench: SE-01 PPG simulator, SE-02 SpO2/PR/SQI, SE-03 alarms, SE-04 app staleness model; planted failing tests; **no LLM**, no image | — |
 | `billing-service` | `billing` + TypeScript `portal/` | Premiums, installments, payments, renewals, refunds (FastAPI, SQLite) and the member portal's billing page; the RCA agent's target, defects planted in **git history**; **no LLM**, no `harbor_llm` dependency | 8500 |
 
@@ -65,6 +66,7 @@ py -3.12 -m venv .venv
 | `claims-workbench` | `ruff check screens tests` in `tests-pywinauto` | `npm test` (`node --test`, 95% coverage gate on `src/core`); `node cli.js --self-test`. Local (needs a desktop): `npx playwright test -c tests-playwright`, `npx wdio run tests-wdio/wdio.conf.mjs`, `python -m pytest` in `tests-pywinauto`, `node tools/defect_matrix.mjs [--suite playwright\|wdio\|pywinauto]` |
 | `certificate-desk` | `app\build.bat` (MSVC via vswhere, `/W4 /WX`); `ruff check screens tests tools` | `app\bin\certdesk-cli.exe --self-test`. Local (needs a desktop): `python -m pytest`, `python tools\defect_matrix.py` |
 | `fleet-desk` | `build.bat` (`dotnet build`, warnings as errors); `ruff check screens tests tools` | `bin\fleetdesk-cli.exe --self-test`. Local (needs a desktop): `python -m pytest`, `python tools\defect_matrix.py` |
+| `windows-services` | `build.bat` (`dotnet build`, warnings as errors, .NET 10 SDK; packages from its own `nuget.config`); `ruff check tests tools` | `bin\<Service>\Harbor<Service>.exe --self-test`; `python -m pytest` (console mode; the `windows_service` tests install real services and need Administrator, else skip) and `python tools\defect_matrix.py` |
 | `billing-service` | `ruff check billing tests` (`billing/_vendor` excluded) | `python -m pytest -q --cov`; portal: `cd portal && npm test` (`node --test` on the `.ts` sources, Node 24+, no packages; `node build.mjs` builds `dist/` for `/portal`). Install: `-r requirements.txt pytest pytest-cov httpx ruff`, no `harbor_llm` |
 | `refox` | `ruff check refox tests tools` | `python -m pytest -q --cov --junitxml=junit.xml` (3 planted failures are expected; CI gates on 0 errors and `python -m coverage report`); `python tools\build_artifacts.py` (SE-02/SE-03 images + SHA-256); `post_results.bat --artifact <image> --dry-run`. Install: `-e ".[test]" pytest-cov ruff`, no `harbor_llm` |
 | `rca-lab` | — | `billing-service\.venv\Scripts\python rca-lab\selfcheck.py` (needs the private answer key; `--only T01,T02`, `--no-suite`; `--key <absolute path>\security-key.yaml` for the security tickets). `python rca-lab\file_tickets.py [--file]` files the tickets as GitHub issues (dry run by default, skips filed ones). `python rca-lab\reset.py [--apply]` resets the lab and records `rca-lab/runs/baseline.json`; `python rca-lab\score.py [--level 1|2|3]` scores a run against the keys and checks the guardrails (exit 1 = a guardrail broken). `python rca-lab\security_audit.py [--ref <ref>]`: dependency audit with the sibling `sec-utils` bundle (trivy offline, pip-audit, `srk` HTML report); exit 0 = clean |
@@ -185,6 +187,16 @@ pytest + pywinauto baseline suite on v1 AutomationIds with `@pytest.mark.catches
 reading the defect list from the CLI. Release rules live only in `releases.json`, and the self-test fails if a rule
 names nothing.
 
+**windows-services.** Design and seed contract: `windows-services/README.md`. Four services on one host,
+`src/Harbor.ServiceKit` (multi-targets `net8.0-windows;net10.0-windows`): `ServiceRunner.Run` parses options
+(`<PREFIX>_*` variables, command line wins, exit 2 on a bad one), runs under the SCM via `UseWindowsService` or as a
+console process, serves `/health` and the token-guarded `/sandbox/*` on 127.0.0.1, and keeps a JSON record with an
+activity log. Each service has `Rules.cs` (pure rules, its defect list and where each lives), `<X>Service.cs`
+(record, API, self-test) and a `BackgroundService` worker that takes `ctx.Work` per item, so a reset or a stop never
+lands mid-item. DocumentIntake and PremiumScheduler stay on `net8.0-windows` (C# 12); NotificationRelay and
+ServiceMonitor on `net10.0-windows`. Defects `INTAKE_/SCHEDULER_/RELAY_/MONITOR_DEFECTS`; every one needs a
+`@pytest.mark.catches` test and `tools/defect_matrix.py` must pass.
+
 **claims-workbench.** Design and seed contract: `claims-workbench/README.md`. Electron with sandboxed windows; the
 main process (`src/main/main.js`) owns the record, windows, native menu and dialogs and answers the windows' IPC
 through `preload.js` (`window.wb`). Everything testable without Electron lives in `src/core/` (rules, `service.js`,
@@ -265,7 +277,7 @@ conversation and each turn a request/response pair. The desk's logs add `handoff
 
 **Agent registry.** Plan: `docs/agent-registry.md`; rules every agent declares on its card: `docs/agent-sop.md` (S1-S11). Each of the five agents has `<pkg>/registry.py` with `SPEC` (an `AgentSpec`) and serves it at `GET /.well-known/agent-card.json` (A2A AgentCard shape plus one SOP extension; the agents are not A2A endpoints). A card must tell the truth: expense and scriptgen declare `host_guards: false` on purpose, and a test runs `harbor_agents.conformance.check_service` against each app. Episodes go to `<APP>_EPISODE_STORE` (empty = memory, the default; `sqlite:///` or `redis://` so replicas share them); tool servers hold a single-writer lock on their database. The registry (`agent-registry/`, pull-based, `REGISTRY_AGENTS`) lists agents and forwards events (`REGISTRY_TOKEN`; refuses everything when empty), continuing W3C `traceparent` and writing a gateway span with token usage and, given `REGISTRY_PRICES`, cost. `deploy/docker-compose.yml` includes every agent's compose file unchanged plus the registry; `deploy/docker-compose.otel.yml` adds an OTel Collector that turns spans into Prometheus metrics (calls, latency, tokens, cost), and `python deploy/smoke.py` runs the whole stack offline and checks it (CI job `deploy-smoke`). All of it is additive: every agent still answers directly exactly as before.
 
-**Planted defects.** `CLAIMS_DEFECTS` / `EXPENSE_DEFECTS` / `SCRIPTGEN_DEFECTS` / `DESK_DEFECTS` / `LAB_DEFECTS` / `POLICYDESK_DEFECTS` / `PHARMACY_DEFECTS` / `WORKBENCH_DEFECTS` / `CERTDESK_DEFECTS` / `FLEETDESK_DEFECTS` (comma-separated; see `defects.py` in each app, `app/Defects.cs` in policy-desk, `src/core/defects.js` in claims-workbench, `app/domain.hpp` in certificate-desk, `Core/Defects.cs` in fleet-desk) switch on
+**Planted defects.** `CLAIMS_DEFECTS` / `EXPENSE_DEFECTS` / `SCRIPTGEN_DEFECTS` / `DESK_DEFECTS` / `LAB_DEFECTS` / `POLICYDESK_DEFECTS` / `PHARMACY_DEFECTS` / `WORKBENCH_DEFECTS` / `CERTDESK_DEFECTS` / `FLEETDESK_DEFECTS` / `INTAKE_DEFECTS` / `SCHEDULER_DEFECTS` / `RELAY_DEFECTS` / `MONITOR_DEFECTS` (comma-separated; see `defects.py` in each app, `app/Defects.cs` in policy-desk, `src/core/defects.js` in claims-workbench, `app/domain.hpp` in certificate-desk, `Core/Defects.cs` in fleet-desk) switch on
 deliberate bugs so TruAssure can prove it catches them (billing-service is the exception, see above). Unknown names are errors. They must stay off by default
 and keep doing exactly what their READMEs describe. The chat assistant also has two known bugs pinned as strict
 `xfail` tests — fixing one will flip the xfail to a failure, so update the test deliberately.

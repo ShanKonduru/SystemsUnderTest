@@ -1,0 +1,6 @@
+bin/
+data/
+src/*/bin/
+src/*/obj/
+.venv/
+.pytest-tmp/

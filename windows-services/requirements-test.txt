@@ -1,0 +1,3 @@
+# The black-box suite (tests\) and its defect matrix. Windows only; no third-party HTTP client.
+pytest>=8
+ruff

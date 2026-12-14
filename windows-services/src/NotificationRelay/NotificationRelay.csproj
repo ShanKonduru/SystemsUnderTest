@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Harbor Mutual Notification Relay: a Windows service on .NET 10 (windows-services\bin\NotificationRelay). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AssemblyName>HarborNotificationRelay</AssemblyName>
+    <RootNamespace>HarborMutual.Services.Relay</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Harbor.ServiceKit\Harbor.ServiceKit.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Harbor Mutual Document Intake: a Windows service on .NET 8 (windows-services\bin\DocumentIntake). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <AssemblyName>HarborDocumentIntake</AssemblyName>
+    <RootNamespace>HarborMutual.Services.Intake</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Harbor.ServiceKit\Harbor.ServiceKit.csproj" />
+  </ItemGroup>
+
+</Project>
