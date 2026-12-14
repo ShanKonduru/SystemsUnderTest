@@ -40,8 +40,11 @@ class InstalledService(Service):
         self.service_name = f"HarborSuite{name}{uuid.uuid4().hex[:6]}"
 
     def install(self) -> None:
-        bin_path = " ".join(f'"{a}"' if " " in a else a for a in self.args(reset=True, options={}))
-        result = sc("create", self.service_name, f"binPath= {bin_path}", "start= demand")
+        # sc.exe wants "binPath=" and its value as separate tokens, so the command line is written out by hand;
+        # quotes inside the value are escaped as \".
+        bin_path = " ".join(f'\\"{a}\\"' if " " in a else a for a in self.args(reset=True, options={}))
+        result = subprocess.run(f'sc.exe create {self.service_name} binPath= "{bin_path}" start= demand',
+                                capture_output=True, text=True)
         assert result.returncode == 0, result.stdout
         root = runtime_env().get("DOTNET_ROOT")
         if root and not shutil.which("dotnet"):   # a per-user runtime: LocalSystem has to be told where it is
