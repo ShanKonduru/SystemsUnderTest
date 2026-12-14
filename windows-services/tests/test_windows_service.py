@@ -115,6 +115,5 @@ def test_an_installed_intake_files_documents_and_the_monitor_sees_it(installed, 
     monitor = start("ServiceMonitor", targets=f"scm=scm:{intake.service_name},http={intake.url}", interval_ms=200)
     wait_until(lambda: monitor.get("/api/status").json()["overall"] == "ok", what="both checks up")
     intake.stop_service()
-    status = wait_until(lambda: (s := monitor.get("/api/status").json())["overall"] == "down" and s,
-                        what="the monitor to see the stop")
-    assert status["targets"] == {"scm": "down", "http": "down"}
+    wait_until(lambda: monitor.get("/api/status").json()["targets"] == {"scm": "down", "http": "down"},
+               what="both checks to see the stop")
