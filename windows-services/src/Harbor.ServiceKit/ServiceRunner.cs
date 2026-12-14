@@ -82,6 +82,9 @@ public static class ServiceRunner
             port = options.Port,
             pid = Environment.ProcessId,
         });
+        // Recorded when the host has stopped its workers, before it tells the Service Control Manager it has
+        // stopped: a client that sees STOPPED also finds "stop" in the record.
+        app.Lifetime.ApplicationStopped.Register(() => svc.Log("stop", new { mode }));
         try
         {
             app.Run();
@@ -92,7 +95,6 @@ public static class ServiceRunner
             svc.Log("start_failed", new { error = e.Message });
             return 3;
         }
-        svc.Log("stop", new { mode });
         return Environment.ExitCode;
     }
 
