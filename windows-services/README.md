@@ -68,7 +68,8 @@ own events).
 
 The services also talk over **MSMQ**: local private, **transactional** queues. .NET 8 and 10 have no
 `System.Messaging`, so the kit ([`Msmq.cs`](src/Harbor.ServiceKit/Msmq.cs)) uses the Windows MSMQ COM API and takes
-no package. Names are under the `--msmq` prefix (default `harbor`):
+no package. Names are under the `--msmq` prefix (default `harbor`). A diagram of the services, the queues and the
+monitor's checks is in [`docs/msmq-map.html`](docs/msmq-map.html) (open it in a browser).
 
 | Queue | Written by | Read by | Message |
 |---|---|---|---|
