@@ -46,6 +46,7 @@ public sealed class ServiceOptions
     public bool Reset => flags.Contains("reset");
     public bool Help => flags.Contains("help");
     public bool SelfTest => flags.Contains("self-test");
+    public bool CreateQueues => flags.Contains("create-queues");
 
     public string this[string name] => values[name];
     public int Int(string name) => int.Parse(values[name], CultureInfo.InvariantCulture);
@@ -60,8 +61,11 @@ public sealed class ServiceOptions
         new("clock", svc.DefaultClock, "The service clock starts at this time (yyyy-MM-ddTHH:mm:ss), then runs in real time",
             Check: v => ParseClock(v) is null ? "a time yyyy-MM-ddTHH:mm:ss" : null),
         new("sandbox-token", "", "Token for /sandbox/* (header X-Sandbox-Token); empty = every sandbox call refused"),
+        new("msmq", Msmq.DefaultPrefix, "Message Queuing: the queues are .\\private$\\<prefix>.<name>; \"off\" = no MSMQ",
+            Check: Msmq.CheckPrefix),
         new("defects", "", "Test runs only: planted defects to switch on, comma-separated"),
         new("reset", "", "Start from the seed data (empties the record and the work folders)", Flag: true, Env: false),
+        new("create-queues", "", "Create the service's MSMQ queues (if missing), list them and exit", Flag: true, Env: false),
         new("self-test", "", "Run the built-in checks of the business rules and exit, 0 = all passed", Flag: true, Env: false),
         new("help", "", "Show the options and exit", Flag: true, Env: false),
     ];

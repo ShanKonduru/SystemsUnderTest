@@ -6,6 +6,7 @@ import json
 
 import pytest
 from harness import Service, wait_until
+from msmq import Queues
 
 
 @pytest.fixture
@@ -97,4 +98,51 @@ def test_a_payment_must_match_the_invoice(scheduler: Service) -> None:
     paid = scheduler.post("/api/payments", {"invoice_id": "INV-HM-2005-08", "amount": 125.00})
     assert paid.status == 200 and paid.json()["status"] == "paid"
     assert scheduler.post("/api/payments", {"invoice_id": "INV-HM-2005-08", "amount": 125.00}).status == 409
+    assert manual_run(scheduler)["late_fees"] == []
+
+
+# --- MSMQ: <prefix>.billing.payments in; <prefix>.billing.invoices and the relay's <prefix>.notifications out -------
+
+def test_a_run_sends_its_invoices_and_reminders_over_msmq(scheduler: Service, queues: Queues) -> None:
+    run = manual_run(scheduler)
+    feed = queues.collect("billing.invoices", 6)
+    assert sorted(m.label for m in feed) == sorted(run["invoices"] + run["late_fees"])
+    assert all(m.json()["id"] == m.label and m.json()["status"] == "open" for m in feed)
+    reminders = queues.collect("notifications", 4)
+    assert {m.label: (m.json()["template"], m.json()["to"], m.json()["data"]["amount"]) for m in reminders} == {
+        "INV-HM-2001-11": ("payment_reminder", "ada.okafor@example.com", "100.00"),
+        "INV-HM-2002-04": ("payment_reminder", "tunde.bello@example.com", "600.00"),
+        "INV-HM-2003-12": ("payment_reminder", "mira.novak@example.com", "83.37"),
+        "INV-HM-2005-09": ("payment_reminder", "lina.haddad@example.com", "125.00"),
+    }   # HM-2006 has no e-mail on file, and a late fee gets no reminder
+    assert scheduler.activity("run_published")[-1]["detail"] == {"run_id": run["id"], "invoices": 6, "reminders": 4}
+
+
+@pytest.mark.catches("invoice_feed_resent")
+def test_each_invoice_is_sent_to_the_feed_once(scheduler: Service, queues: Queues) -> None:
+    first = manual_run(scheduler)
+    second = manual_run(scheduler)
+    assert (second["invoices"], second["late_fees"]) == ([], [])
+    wait_until(lambda: queues.depth("billing.invoices") >= 6, what="the first run's invoices")
+    labels = [m.label for m in queues.receive_all("billing.invoices")]
+    assert sorted(labels) == sorted(first["invoices"] + first["late_fees"])
+
+
+def test_payments_are_taken_from_the_queue(scheduler: Service, queues: Queues) -> None:
+    queues.send("billing.payments", {"invoice_id": "INV-HM-2005-08", "amount": 125.00}, label="bank-0001")
+    queues.send("billing.payments", {"invoice_id": "INV-HM-2004-08", "amount": 1.00})
+    queues.send("billing.payments", {"invoice_id": "INV-HM-9999-01", "amount": 1.00})
+    queues.send("billing.payments", {"invoice_id": "INV-HM-2005-08", "amount": 125.00})
+    queues.send("billing.payments", "not json")
+    pays = wait_until(lambda: len(p := scheduler.get("/api/payments").json()) == 5 and p, what="five payments")
+    assert [(p["id"], p["status"], p.get("reason"), p["source"]) for p in pays] == [
+        ("PAY-000001", "applied", None, "msmq"),
+        ("PAY-000002", "refused", "wrong_amount", "msmq"),
+        ("PAY-000003", "refused", "unknown_invoice", "msmq"),
+        ("PAY-000004", "refused", "already_paid", "msmq"),
+        ("PAY-000005", "refused", "malformed", "msmq"),
+    ]
+    [paid] = [i for i in scheduler.get("/api/invoices?policy_id=HM-2005").json() if i["id"] == "INV-HM-2005-08"]
+    assert paid["status"] == "paid"
+    assert queues.depth("billing.payments") == 0
     assert manual_run(scheduler)["late_fees"] == []

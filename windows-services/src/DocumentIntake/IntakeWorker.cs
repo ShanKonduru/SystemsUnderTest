@@ -76,3 +76,18 @@ public sealed class IntakeWorker(IntakeService svc, ServiceContext ctx, ILogger<
         log.LogInformation("Intake stopped; {Count} file(s) left in the inbox", svc.Waiting().Count());
     }
 }
+
+/// <summary>Takes documents from the &lt;prefix&gt;.documents queue, each in its own MSMQ transaction together with its
+/// outcome message.</summary>
+public sealed class DocumentQueueWorker(IntakeService svc, ServiceContext ctx, ILogger<DocumentQueueWorker> log)
+    : QueueConsumer(ctx, log)
+{
+    protected override string QueueName => IntakeService.DocumentsQueue;
+
+    protected override bool Handle(QueueMessage message, MsmqTransaction tx)
+    {
+        svc.HandleQueued(message, tx);
+        log.LogInformation("Filed queued document {Label}", message.Label);
+        return true;
+    }
+}

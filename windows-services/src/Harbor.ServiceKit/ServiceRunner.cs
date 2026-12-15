@@ -41,6 +41,7 @@ public static class ServiceRunner
             return 0;
         }
         if (options.SelfTest) return SelfTest.Run(svc);
+        if (options.CreateQueues) return CreateQueues(svc, options);
 
         var mode = WindowsServiceHelpers.IsWindowsService() ? "service" : "console";
         var ctx = new ServiceContext(svc, options, mode);
@@ -81,7 +82,9 @@ public static class ServiceRunner
             framework = RuntimeInformation.FrameworkDescription,
             port = options.Port,
             pid = Environment.ProcessId,
+            msmq = ctx.Msmq.State,
         });
+        if (ctx.Msmq.Problem is { } problem) svc.Log("msmq_unavailable", new { problem });
         // Recorded when the host has stopped its workers, before it tells the Service Control Manager it has
         // stopped: a client that sees STOPPED also finds "stop" in the record.
         app.Lifetime.ApplicationStopped.Register(() => svc.Log("stop", new { mode }));
@@ -98,6 +101,20 @@ public static class ServiceRunner
         return Environment.ExitCode;
     }
 
+    /// <summary>--create-queues: provisioning before an install. Exit 0 = every queue exists, 4 = MSMQ unavailable.</summary>
+    static int CreateQueues(IHarborService svc, ServiceOptions options)
+    {
+        var mq = Msmq.Connect(options["msmq"], svc.Queues);
+        if (!mq.On)
+        {
+            Console.Error.WriteLine($"MSMQ is {mq.State}{(mq.Problem is null ? "" : ": " + mq.Problem)}");
+            return mq.State == Msmq.Off ? 2 : 4;
+        }
+        foreach (var q in svc.Queues)
+            Console.WriteLine($"{mq.PathOf(q.Name),-48} {q.Role.ToString().ToLowerInvariant(),-4} {q.Help}");
+        return 0;
+    }
+
     static void MapKit(WebApplication app, ServiceContext ctx)
     {
         var svc = ctx.Service;
@@ -111,7 +128,9 @@ public static class ServiceRunner
             status = "running",
             started_at = ctx.StartedAt,
             now = ctx.Clock.Now,
+            msmq = ctx.Msmq.State,
         });
+        app.MapGet("/api/queues", () => ctx.Msmq.Describe());
 
         var sandbox = SandboxGroup(app, ctx);
         sandbox.MapGet("/status", () => new

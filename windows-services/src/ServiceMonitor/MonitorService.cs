@@ -10,9 +10,10 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace HarborMutual.Services.Monitor;
 
-/// <summary>Checks every target each --interval-ms (GET /health, or the Service Control Manager for scm: targets),
-/// opens an alert after --fail-threshold failures in a row, resolves it when the target answers again, and sends both
-/// as e-mail through the Notification Relay when --relay-url is set.</summary>
+/// <summary>Checks every target each --interval-ms (GET /health, the Service Control Manager for scm: targets, the
+/// backlog of an MSMQ queue for msmq: targets), opens an alert after --fail-threshold failures in a row, resolves it
+/// when the target answers again, and sends both as e-mail through the Notification Relay: over HTTP when --relay-url
+/// is set, else on the relay's MSMQ queue &lt;prefix&gt;.notifications.</summary>
 public sealed class MonitorService : HarborService<MonitorRecord>
 {
     public override string Name => "ServiceMonitor";
@@ -27,14 +28,23 @@ public sealed class MonitorService : HarborService<MonitorRecord>
 
     public override IEnumerable<OptionDef> ExtraOptions =>
     [
-        new("targets", Rules.DefaultTargets, "What to watch: name=http://host:port or name=scm:ServiceName, comma-separated",
+        new("targets", Rules.DefaultTargets,
+            "What to watch: name=http://host:port, name=scm:ServiceName or name=msmq:queue, comma-separated",
             Check: Rules.CheckTargets),
         OptionDef.Int("interval-ms", 5000, 200, 600000, "Time between two rounds of checks"),
         OptionDef.Int("timeout-ms", 2000, 100, 60000, "A check that takes longer has failed"),
         OptionDef.Int("slow-ms", 1000, 10, 60000, "A healthy answer this slow or slower is degraded"),
         OptionDef.Int("fail-threshold", 3, 1, 20, "Failed checks in a row that open an alert"),
-        OptionDef.Text("relay-url", "", "Notification Relay to send alerts through (empty = no notices)"),
+        OptionDef.Int("backlog-warn", 100, 1, 1000000, "An msmq: target with this many messages waiting is degraded"),
+        OptionDef.Text("relay-url", "", "Notification Relay to send alerts through over HTTP (empty = its MSMQ queue)"),
         OptionDef.Text("alert-to", "ops@harbormutual.example", "Recipient of the alert notices"),
+    ];
+
+    public const string NotificationsQueue = "notifications";
+
+    public override IReadOnlyList<QueueSpec> Queues =>
+    [
+        new(NotificationsQueue, QueueRole.Out, false, "Alert notices for the Notification Relay (service_alert)"),
     ];
 
     protected override MonitorRecord Seed() => new()
@@ -64,6 +74,14 @@ public sealed class MonitorService : HarborService<MonitorRecord>
         var watch = Stopwatch.StartNew();
         bool healthy;
         string? error = null;
+        if (endpoint.StartsWith("msmq:", StringComparison.OrdinalIgnoreCase))
+        {
+            var (messages, problem) = await Task.Run(() => Queue(endpoint[5..]), stop);
+            var queueState = Rules.ClassifyQueue(messages, Ctx.Options.Int("backlog-warn"), Has);
+            await Record(name, queueState, (int)watch.ElapsedMilliseconds,
+                         problem ?? (queueState == TargetState.Degraded ? $"{messages} messages waiting" : null), messages);
+            return;
+        }
         if (endpoint.StartsWith("scm:", StringComparison.OrdinalIgnoreCase))
         {
             (healthy, error) = Scm(endpoint[4..]);
@@ -95,6 +113,19 @@ public sealed class MonitorService : HarborService<MonitorRecord>
         await Record(name, state, latency, error);
     }
 
+    (int? Messages, string? Problem) Queue(string queue)
+    {
+        if (!Ctx.Msmq.On) return (null, Ctx.Msmq.State == Msmq.Off ? "msmq is off" : "msmq unavailable: " + Ctx.Msmq.Problem);
+        try
+        {
+            return Ctx.Msmq.Depth(queue) is { } n ? (n, null) : (null, "queue not found");
+        }
+        catch (MsmqException e)
+        {
+            return (null, e.Message);
+        }
+    }
+
     static bool Running(string body)
     {
         try
@@ -122,7 +153,7 @@ public sealed class MonitorService : HarborService<MonitorRecord>
         }
     }
 
-    async Task Record(string name, TargetState state, int latency, string? error)
+    async Task Record(string name, TargetState state, int latency, string? error, int? messages = null)
     {
         var now = Ctx.Clock.Now;
         var threshold = Ctx.Options.Int("fail-threshold");
@@ -136,6 +167,7 @@ public sealed class MonitorService : HarborService<MonitorRecord>
             t.LastChecked = now;
             t.LatencyMs = latency;
             t.Error = error;
+            t.Messages = messages;
             t.Checks++;
             t.ConsecutiveFailures = state == TargetState.Down ? t.ConsecutiveFailures + 1 : 0;
             if (before != state)
@@ -161,7 +193,7 @@ public sealed class MonitorService : HarborService<MonitorRecord>
     async Task Notify(Alert alert, string state, DateTime since)
     {
         var relay = Ctx.Options["relay-url"].TrimEnd('/');
-        if (relay.Length == 0) return;
+        if (relay.Length == 0 && !Ctx.Msmq.On) return;
         var request = new
         {
             template = "service_alert",
@@ -176,6 +208,24 @@ public sealed class MonitorService : HarborService<MonitorRecord>
             },
         };
         string? id = null, problem = null;
+        if (relay.Length == 0)
+        {
+            try
+            {
+                var queued = Ctx.Msmq.Send(NotificationsQueue, alert.Id, Json.Serialize(request));
+                Store.Update(r =>
+                {
+                    var a = r.Alerts.FirstOrDefault(x => x.Id == alert.Id);
+                    a?.QueuedNotices.Add(queued);
+                    a?.NoticeError = null;
+                });
+            }
+            catch (MsmqException e)
+            {
+                Store.Update(r => r.Alerts.FirstOrDefault(x => x.Id == alert.Id)?.NoticeError = "notifications queue: " + e.Message);
+            }
+            return;
+        }
         try
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -231,6 +281,9 @@ public sealed class MonitorService : HarborService<MonitorRecord>
             Check.Equal("intake http://127.0.0.1:8721 | svc scm:HarborDocumentIntake",
                         string.Join(" | ", t.Select(x => $"{x.Name} {x.Endpoint}")), "parsed");
             Check.True(Rules.CheckTargets("x=ftp://host") is not null, "ftp is refused");
+            Check.True(Rules.CheckTargets(Rules.DefaultTargets) is null, "the default targets");
+            Check.True(Rules.CheckTargets(@"q=msmq:billing.payments,r=msmq:.\private$\other.queue") is null, "msmq targets");
+            Check.True(Rules.CheckTargets("q=msmq:") is not null, "a queue without a name");
             Check.True(Rules.CheckTargets("a=scm:A,a=scm:B") is not null, "a name twice is refused");
         });
         yield return new("up, degraded, down", () =>
@@ -238,6 +291,12 @@ public sealed class MonitorService : HarborService<MonitorRecord>
             Check.Equal(TargetState.Up, Rules.Classify(true, 999, 1000, clean), "999 ms");
             Check.Equal(TargetState.Degraded, Rules.Classify(true, 1000, 1000, clean), "1000 ms");
             Check.Equal(TargetState.Down, Rules.Classify(false, 5, 1000, clean), "unhealthy");
+        });
+        yield return new("a queue backlog is degraded, a missing queue down", () =>
+        {
+            Check.Equal(TargetState.Up, Rules.ClassifyQueue(99, 100, clean), "99 waiting");
+            Check.Equal(TargetState.Degraded, Rules.ClassifyQueue(100, 100, clean), "100 waiting");
+            Check.Equal(TargetState.Down, Rules.ClassifyQueue(null, 100, clean), "no queue");
         });
         yield return new("an alert opens on the third failure in a row", () =>
         {

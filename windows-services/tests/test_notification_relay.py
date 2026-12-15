@@ -6,6 +6,7 @@ import json
 
 import pytest
 from harness import Service, wait_until
+from msmq import Queues
 
 REMINDER = {"template": "payment_reminder", "to": "ada.okafor@example.com",
             "data": {"name": "Ada Okafor", "amount": "100.00", "policy_id": "HM-2001", "due_date": "2026-11-30"}}
@@ -123,3 +124,44 @@ def test_after_three_refusals_the_message_is_dead_lettered(relay: Service) -> No
     dead = settled(relay, msg["id"], "dead", "delivered")
     assert (dead["status"], dead["attempts"], dead["reason"]) == ("dead", 3, "gateway_failed")
     assert (relay.data / "deadletter" / f"{msg['id']}.json").exists()
+
+
+# --- MSMQ: <prefix>.notifications in, <prefix>.notifications.dead out --------------------------------------------
+
+def test_requests_on_the_notifications_queue_are_sent(relay: Service, queues: Queues) -> None:
+    sent = queues.send("notifications", REMINDER, label="reminder")
+    [msg] = wait_until(lambda: relay.get("/api/messages").json(), what="the queued request")
+    msg = settled(relay, msg["id"], "delivered")
+    assert (msg["source"], msg["queue_message_id"]) == ("msmq", sent)
+    assert "Dear Ada Okafor," in (relay.data / msg["outbox"]).read_text()
+    assert queues.depth("notifications") == 0
+
+
+@pytest.mark.catches("poison_message_blocks_queue")
+def test_a_request_that_is_not_json_does_not_block_the_queue(relay: Service, queues: Queues) -> None:
+    queues.send("notifications", "<reminder>not json</reminder>", label="poison")
+    queues.send("notifications", REMINDER)
+    msgs = wait_until(lambda: len(m := relay.get("/api/messages").json()) == 2 and m, what="both requests")
+    assert [(m["status"], m.get("reason")) for m in msgs] == [("rejected", "malformed"), ("delivered", None)]
+    assert (relay.data / "rejected" / f"{msgs[0]['id']}_msmq.json").read_text() == "<reminder>not json</reminder>"
+    assert queues.depth("notifications") == 0
+
+
+def test_a_dead_message_is_queued_for_operations_too(relay: Service, queues: Queues) -> None:
+    relay.sandbox("POST", "/gateway", {"refuse": {"ada.okafor@example.com": 5}})
+    msg = send(relay, REMINDER)
+    settled(relay, msg["id"], "dead")
+    [dead] = queues.collect("notifications.dead", 1)
+    assert dead.label == msg["id"]
+    assert (dead.json()["status"], dead.json()["attempts"]) == ("dead", 3)
+
+
+def test_the_schedulers_reminders_reach_customers_through_the_relay(start, queues: Queues) -> None:
+    relay = start("NotificationRelay", poll_ms=100)
+    scheduler = start("PremiumScheduler", lead_days=30)
+    assert scheduler.post("/api/runs").status == 201
+    sent = wait_until(lambda: len(m := relay.get("/api/messages?status=delivered").json()) == 4 and m,
+                      what="four reminders")
+    assert sorted(m["to"] for m in sent) == ["ada.okafor@example.com", "lina.haddad@example.com",
+                                             "mira.novak@example.com", "tunde.bello@example.com"]
+    assert {m["source"] for m in sent} == {"msmq"}

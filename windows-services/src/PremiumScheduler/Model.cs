@@ -16,6 +16,8 @@ public sealed class Policy
 {
     public string PolicyId { get; set; } = "";
     public string Holder { get; set; } = "";
+    /// <summary>Where payment reminders go; none on file = no reminder.</summary>
+    public string? Email { get; set; }
     public Plan Plan { get; set; }
     public decimal AnnualPremium { get; set; }
     public DateOnly StartDate { get; set; }
@@ -38,6 +40,22 @@ public sealed class Invoice
     public string? ForInvoice { get; set; }
 }
 
+public enum PaymentStatus { Applied, Refused }
+
+/// <summary>A payment taken over POST /api/payments (source api) or from the payments queue (source msmq).</summary>
+public sealed class Payment
+{
+    public string Id { get; set; } = "";
+    public string Source { get; set; } = "";
+    public string? InvoiceId { get; set; }
+    public decimal? Amount { get; set; }
+    public PaymentStatus Status { get; set; }
+    /// <summary>Why it was refused: malformed, unknown_invoice, already_paid, wrong_amount.</summary>
+    public string? Reason { get; set; }
+    public DateTime At { get; set; }
+    public string? QueueMessageId { get; set; }
+}
+
 public sealed class BillingRun
 {
     public string Id { get; set; } = "";
@@ -54,6 +72,7 @@ public sealed class SchedulerRecord : IRecord
     public List<Policy> Policies { get; set; } = [];
     public List<Invoice> Invoices { get; set; } = [];
     public List<BillingRun> Runs { get; set; } = [];
+    public List<Payment> Payments { get; set; } = [];
     /// <summary>Day of the last scheduled (or caught-up) run; manual runs don't count.</summary>
     public DateOnly? LastScheduledRun { get; set; }
     public List<Activity> Activity { get; set; } = [];

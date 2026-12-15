@@ -19,6 +19,8 @@ public interface IHarborService
     string DefaultClock { get; }
     IReadOnlyList<string> KnownDefects { get; }
     IEnumerable<OptionDef> ExtraOptions { get; }
+    /// <summary>The MSMQ queues the service reads and writes (names under the --msmq prefix).</summary>
+    IReadOnlyList<QueueSpec> Queues { get; }
     IEnumerable<SelfCheck> SelfTests();
 
     void Open(ServiceContext ctx);
@@ -39,6 +41,9 @@ public sealed class ServiceContext(IHarborService service, ServiceOptions option
     public DefectSet Defects => Options.Defects;
     public string DataDir => Options.DataDir;
     public DateTime StartedAt { get; } = DateTime.Now;
+
+    /// <summary>Message Queuing: the service's queues under the --msmq prefix (State off when --msmq off).</summary>
+    public Msmq Msmq { get; } = Msmq.Connect(options["msmq"], service.Queues);
 
     /// <summary>One unit of work at a time: a worker holds it while it handles an item, and a sandbox reset waits for
     /// it, so a reset never lands in the middle of an item.</summary>
@@ -69,6 +74,7 @@ public abstract class HarborService<TRecord> : IHarborService where TRecord : cl
     public virtual string DefaultClock => ServiceOptions.DefaultClock;
     public abstract IReadOnlyList<string> KnownDefects { get; }
     public virtual IEnumerable<OptionDef> ExtraOptions => [];
+    public virtual IReadOnlyList<QueueSpec> Queues => [];
     public abstract IEnumerable<SelfCheck> SelfTests();
 
     /// <summary>File name of the record in the data folder (intake.json).</summary>
@@ -86,13 +92,18 @@ public abstract class HarborService<TRecord> : IHarborService where TRecord : cl
         if (ctx.Options.Reset) ClearFolders();
         foreach (var f in WorkFolders) ctx.Folder(f);
         Store = new RecordStore<TRecord>(ctx.PathIn(RecordFile), Seed, ctx.Options.Reset);
-        if (ctx.Options.Reset) Log("reset");
+        if (ctx.Options.Reset)
+        {
+            ctx.Msmq.PurgeOwned();
+            Log("reset");
+        }
     }
 
     public virtual void Reset()
     {
         ClearFolders();
         foreach (var f in WorkFolders) Ctx.Folder(f);
+        Ctx.Msmq.PurgeOwned();
         Store.Replace(Seed());
         Log("reset");
     }

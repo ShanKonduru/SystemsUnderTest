@@ -64,3 +64,16 @@ public sealed class SchedulerWorker(SchedulerService svc, ServiceContext ctx, IL
         }
     }
 }
+
+/// <summary>Takes payments from the &lt;prefix&gt;.billing.payments queue, one MSMQ transaction each.</summary>
+public sealed class PaymentQueueWorker(SchedulerService svc, ServiceContext ctx, ILogger<PaymentQueueWorker> log)
+    : QueueConsumer(ctx, log)
+{
+    protected override string QueueName => SchedulerService.PaymentsQueue;
+
+    protected override bool Handle(QueueMessage message, MsmqTransaction tx)
+    {
+        svc.PayQueued(message);
+        return true;
+    }
+}

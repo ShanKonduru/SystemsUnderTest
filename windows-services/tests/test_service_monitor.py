@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 from harness import Service, wait_until
+from msmq import Queues
 
 
 class FakeTarget:
@@ -155,3 +156,40 @@ def test_bad_targets_are_refused_at_start() -> None:
     proc = subprocess.run([str(EXES["ServiceMonitor"]), "--targets", "x=ftp://nowhere", "--help"],
                           capture_output=True, text=True, env=runtime_env())
     assert proc.returncode == 2 and "--targets" in proc.stderr
+
+
+# --- MSMQ: msmq: targets watch a queue's backlog; without --relay-url, notices go to <prefix>.notifications -------
+
+@pytest.mark.catches("queue_backlog_ignored")
+def test_a_queue_backlog_makes_its_target_degraded(start, queues: Queues) -> None:
+    queues.create("billing.payments")
+    monitor = start("ServiceMonitor", targets="payments=msmq:billing.payments", interval_ms=200, backlog_warn=3)
+    wait_until(lambda: target(monitor, "payments")["state"] == "up", what="an empty queue to be up")
+    for n in range(3):
+        queues.send("billing.payments", {"invoice_id": f"INV-{n}", "amount": 1.0})
+    t = wait_until(lambda: (t := target(monitor, "payments"))["messages"] == 3 and t, what="the backlog to be seen")
+    assert (t["state"], t["error"]) == ("degraded", "3 messages waiting")
+    queues.receive_all("billing.payments")
+    wait_until(lambda: target(monitor, "payments")["state"] == "up", what="the drained queue to be up")
+
+
+def test_a_missing_queue_is_down(start, queues: Queues) -> None:
+    monitor = start("ServiceMonitor", targets="ghost=msmq:no.such.queue", interval_ms=200)
+    t = wait_until(lambda: (t := target(monitor, "ghost"))["state"] != "unknown" and t, what="a check")
+    assert (t["state"], t["error"]) == ("down", "queue not found")
+
+
+def test_without_a_relay_url_alerts_go_through_the_relays_queue(start, fakes, queues: Queues) -> None:
+    relay = start("NotificationRelay", poll_ms=100)
+    flaky = fake(fakes, "down")
+    monitor = start("ServiceMonitor", targets=f"flaky={flaky.url}", interval_ms=200, timeout_ms=500)
+    wait_until(lambda: (a := monitor.get("/api/alerts").json()) and a[0]["queued_notices"], what="the down notice")
+    flaky.mode = "up"
+    [alert] = wait_until(lambda: (a := monitor.get("/api/alerts").json()) and len(a[0]["queued_notices"]) == 2 and a,
+                         what="the up-again notice")
+    assert alert["notices"] == []
+    sent = wait_until(lambda: len(m := relay.get("/api/messages?status=delivered").json()) == 2 and m,
+                      what="both notices delivered")
+    assert [m["queue_message_id"] for m in sent] == alert["queued_notices"]
+    assert "Subject: [CRITICAL] flaky is down" in (relay.data / sent[0]["outbox"]).read_text()
+    assert "Subject: [RESOLVED] flaky is up again" in (relay.data / sent[1]["outbox"]).read_text()

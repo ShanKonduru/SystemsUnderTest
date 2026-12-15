@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 from harness import Service, wait_until
+from msmq import Queues
 
 ESTIMATE = {"claim_id": "CL-10001", "policy_id": "HM-4001", "doc_type": "estimate", "pages": 3, "amount": 4250.00}
 
@@ -140,3 +141,73 @@ def test_the_sandbox_needs_the_token(intake: Service) -> None:
     from harness import http
     assert http("POST", intake.url + "/sandbox/reset").status == 401
     assert intake.sandbox("POST", "/reset").status == 200
+
+
+# --- MSMQ: <prefix>.documents in, <prefix>.documents.outcomes out ---------------------------------------------------
+
+def test_its_queues_are_made_on_start_and_listed(intake: Service, queues: Queues) -> None:
+    assert intake.get("/health").json()["msmq"] == "on"
+    listed = intake.get("/api/queues").json()
+    assert (listed["msmq"], listed["prefix"]) == ("on", queues.prefix)
+    assert {q["name"]: (q["role"], q["path"], q["messages"]) for q in listed["queues"]} == {
+        "documents": ("in", queues.path("documents"), 0),
+        "documents.outcomes": ("out", queues.path("documents.outcomes"), 0),
+    }
+    assert queues.exists("documents") and queues.exists("documents.outcomes")
+
+
+def test_a_queued_document_is_filed_and_answered(intake: Service, queues: Queues) -> None:
+    sent = queues.send("documents", ESTIMATE, label="estimate.json")
+    [doc] = filed(intake, 1)
+    assert (doc["id"], doc["status"], doc["source"], doc["file"]) == ("DOC-000001", "accepted", "msmq", "estimate.json")
+    assert doc["queue_message_id"] == sent
+    assert (intake.data / "processed" / "CL-10001" / "DOC-000001_estimate.json").exists()
+    [outcome] = queues.collect("documents.outcomes", 1)
+    assert (outcome.label, outcome.correlation_id) == ("DOC-000001", sent)
+    assert outcome.json()["status"] == "accepted" and outcome.json()["claim_id"] == "CL-10001"
+
+
+@pytest.mark.catches("outcome_only_when_accepted")
+def test_every_filed_document_gets_an_outcome(intake: Service, queues: Queues) -> None:
+    queues.send("documents", ESTIMATE, label="estimate.json")
+    queues.send("documents", {**ESTIMATE, "claim_id": "CL-10003", "policy_id": "HM-4003"}, label="closed.json")
+    queues.send("documents", ESTIMATE, label="again.json")
+    queues.send("documents", ESTIMATE | {"pages": 4}, label="..\\escape.json")
+    drop(intake, "dropped.json", {**ESTIMATE, "doc_type": "selfie"})
+    filed(intake, 5)
+    outcomes = {m.json()["document_id"]: m.json() for m in queues.collect("documents.outcomes", 5)}
+    by_file = {o["file"]: (o["status"], o.get("reason"), o["source"]) for o in outcomes.values()}
+    assert by_file == {
+        "estimate.json": ("accepted", None, "msmq"),
+        "closed.json": ("rejected", "claim_closed", "msmq"),
+        "again.json": ("duplicate", "duplicate", "msmq"),
+        "..\\escape.json": ("rejected", "bad_label", "msmq"),
+        "dropped.json": ("rejected", "bad_doc_type", "inbox"),
+    }
+    assert not list(intake.data.parent.glob("escape.json"))
+
+
+def test_documents_queued_while_it_is_stopped_are_filed_on_start(intake: Service, queues: Queues) -> None:
+    intake.stop()
+    sent = queues.send("documents", ESTIMATE, label="estimate.json")
+    intake.start(reset=False)
+    [doc] = filed(intake, 1)
+    assert doc["queue_message_id"] == sent
+    assert queues.depth("documents") == 0
+
+
+def test_a_reset_empties_the_queues_it_owns(intake: Service, queues: Queues) -> None:
+    queues.send("documents", ESTIMATE, label="estimate.json")
+    filed(intake, 1)
+    wait_until(lambda: queues.depth("documents.outcomes") == 1, what="the outcome")
+    assert intake.sandbox("POST", "/reset").status == 200
+    assert queues.depth("documents.outcomes") == 0
+    assert intake.get("/api/documents").json() == []
+
+
+def test_without_msmq_it_still_files_dropped_documents(start) -> None:
+    intake = start("DocumentIntake", poll_ms=200, msmq="off")
+    assert intake.get("/health").json()["msmq"] == "off"
+    assert intake.get("/api/queues").json()["msmq"] == "off"
+    drop(intake, "estimate.json", ESTIMATE)
+    assert filed(intake, 1)[0]["status"] == "accepted"

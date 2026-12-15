@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import uuid
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -13,6 +14,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import msmq  # noqa: E402
 from harness import EXES, PREFIXES, ROOT, Service  # noqa: E402
 
 RECORDS = {"DocumentIntake": "intake.json", "PremiumScheduler": "scheduler.json",
@@ -41,12 +43,41 @@ def built(request: pytest.FixtureRequest) -> None:
         assert exe.exists(), f"{exe} is missing: run build.bat"
 
 
+@pytest.fixture(scope="session")
+def msmq_problem() -> str | None:
+    """Why this machine can't run the MSMQ tests (None: it can). HARBOR_REQUIRE_MSMQ=1 (CI) makes that a failure."""
+    problem = msmq.problem()
+    if problem and os.environ.get("HARBOR_REQUIRE_MSMQ") == "1":
+        pytest.fail(f"HARBOR_REQUIRE_MSMQ is set, but {problem}")
+    return problem
+
+
 @pytest.fixture
-def start(built: None, tmp_path: Path) -> Iterator[Callable[..., Service]]:
+def msmq_prefix(msmq_problem: str | None) -> Iterator[str]:
+    """A queue prefix of the test's own, shared by every service it starts; its queues are deleted afterwards."""
+    if msmq_problem:
+        yield "off"
+        return
+    queues = msmq.Queues(f"suite-{uuid.uuid4().hex[:8]}")
+    yield queues.prefix
+    queues.delete_all()
+
+
+@pytest.fixture
+def queues(msmq_problem: str | None, msmq_prefix: str) -> msmq.Queues:
+    """The test's MSMQ queues (the test is skipped on a machine without MSMQ)."""
+    if msmq_problem:
+        pytest.skip(msmq_problem)
+    return msmq.Queues(msmq_prefix)
+
+
+@pytest.fixture
+def start(built: None, tmp_path: Path, msmq_prefix: str) -> Iterator[Callable[..., Service]]:
     """start("DocumentIntake", poll_ms=200) → a running service on a free port, from seed data."""
     running: list[Service] = []
 
     def _start(name: str, **options: Any) -> Service:
+        options.setdefault("msmq", msmq_prefix)
         svc = Service(name, tmp_path / name, RECORDS[name], **options)
         running.append(svc)
         return svc.start()

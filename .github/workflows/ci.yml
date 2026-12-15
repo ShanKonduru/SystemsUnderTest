@@ -669,12 +669,15 @@ jobs:
       - name: defect matrix (every planted defect is caught)
         run: .venv\Scripts\python tools\defect_matrix.py
 
-  # Windows services: two on .NET 8, two on .NET 10. Runners are Administrator, so the suite also installs each
-  # service under the Service Control Manager (tests\test_windows_service.py).
+  # Windows services: two on .NET 8, two on .NET 10, talking over MSMQ queues. Runners are Administrator, so the
+  # suite also installs each service under the Service Control Manager (tests\test_windows_service.py). MSMQ is
+  # installed first, and HARBOR_REQUIRE_MSMQ turns a missing MSMQ into a failure instead of skipped queue tests.
   sut-windows-services:
-    name: windows services (.NET 8 and 10)
+    name: windows services (.NET 8 and 10, MSMQ)
     runs-on: windows-latest
     timeout-minutes: 30
+    env:
+      HARBOR_REQUIRE_MSMQ: "1"
     defaults:
       run:
         shell: cmd
@@ -686,6 +689,9 @@ jobs:
           dotnet-version: |
             8.0.x
             10.0.x
+      - name: Message Queuing (MSMQ)
+        shell: powershell
+        run: tools\msmq.ps1 -Install
       - name: build the services (warnings are errors)
         run: build.bat
       - name: self-tests

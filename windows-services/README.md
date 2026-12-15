@@ -2,14 +2,14 @@
 
 Four **Windows services** of the fictitious insurer Harbor Mutual, two on **.NET 8** and two on **.NET 10**, for
 testing back-office software that has no UI: services started and stopped by the Service Control Manager (SCM),
-folder drops, schedules, retries, restarts and health monitoring. They have no LLM and no image.
+folder drops, **MSMQ queues**, schedules, retries, restarts and health monitoring. They have no LLM and no image.
 
 | Service | Runtime | Windows service name | Port | What it does |
 |---|---|---|---|---|
-| Document Intake | .NET 8 | `HarborDocumentIntake` | 8721 | Files claim documents dropped into `inbox\` against the open claims: receipts, rejections with a reason, duplicates by content |
-| Premium Scheduler | .NET 8 | `HarborPremiumScheduler` | 8722 | Nightly billing run at 02:00: installment invoices falling due, late fees, a missed run caught up on start |
-| Notification Relay | .NET 10 | `HarborNotificationRelay` | 8723 | E-mail and SMS from `queue\` and the API: templates, opt-outs, SMS quiet hours and segments, retries, dead letters |
-| Service Monitor | .NET 10 | `HarborServiceMonitor` | 8724 | Checks the others over HTTP and through the SCM; opens alerts after 3 failures, resolves them, mails them through the relay |
+| Document Intake | .NET 8 | `HarborDocumentIntake` | 8721 | Files claim documents dropped into `inbox\` or sent to its queue against the open claims: receipts, rejections with a reason, duplicates by content, an outcome message for each |
+| Premium Scheduler | .NET 8 | `HarborPremiumScheduler` | 8722 | Nightly billing run at 02:00: installment invoices falling due, late fees, a missed run caught up on start; invoices and reminders out over MSMQ, payments in |
+| Notification Relay | .NET 10 | `HarborNotificationRelay` | 8723 | E-mail and SMS from `queue\`, its MSMQ queue and the API: templates, opt-outs, SMS quiet hours and segments, retries, dead letters |
+| Service Monitor | .NET 10 | `HarborServiceMonitor` | 8724 | Checks the others over HTTP, through the SCM and by their queues' backlog; opens alerts after 3 failures, resolves them, mails them through the relay |
 
 All four sit on one host, [`src/Harbor.ServiceKit`](src/Harbor.ServiceKit) (built for both runtimes). It provides
 `UseWindowsService`, a Kestrel status API on `127.0.0.1`, options, the service clock, the record and the sandbox. When
@@ -32,8 +32,9 @@ powershell -File tools\install.ps1 -Service DocumentIntake -Start               
 powershell -File tools\uninstall.ps1 -Name HarborDocumentIntake
 ```
 
-`install.ps1` registers the service (startup Manual by default), sets restart-on-failure, and points `DOTNET_ROOT` at
-a per-user runtime when there is one, because LocalSystem can't see it otherwise. Options go after the exe in the
+`install.ps1` registers the service (startup Manual by default), makes it depend on the MSMQ service, sets
+restart-on-failure, and points `DOTNET_ROOT` at a per-user runtime when there is one, because LocalSystem can't see it
+otherwise. Options go after the exe in the
 service's command line (`-Arguments '--port 18721'`) or in its registry `Environment` value as variables.
 
 ## Test hooks: options shared by every service
@@ -47,18 +48,49 @@ command line wins. An unknown option or a bad value is refused with exit code 2.
 | `--port N` | see above | The HTTP API, bound to 127.0.0.1 only |
 | `--clock yyyy-MM-ddTHH:mm:ss` | `2026-11-03T09:00:00` (scheduler `01:00:00`) | The service clock starts here and then runs in real time |
 | `--sandbox-token T` | empty | Header `X-Sandbox-Token` for `/sandbox/*`; when it's empty, every sandbox call is refused (403) |
+| `--msmq PREFIX` | `harbor` | The service's MSMQ queues are `.\private$\<PREFIX>.<name>`; `off` = no MSMQ (see below) |
 | `--defects a,b` | none | **Test runs only.** Planted defects (see below) |
 | `--reset` | off | Start from the seed data: empties the record and the work folders |
+| `--create-queues` | | Create the service's queues if they're missing, list them, then exit (4: MSMQ unavailable) |
 | `--self-test` / `--help` | | Check the business rules against worked examples / list the options, then exit |
 
 Every service answers `GET /health` with `service`, `service_name`, `version`, `framework` (".NET 8.0.x" or
-".NET 10.0.x"), `mode`, `status: running`, `started_at` and `now`. The sandbox has `GET /sandbox/status`,
+".NET 10.0.x"), `mode`, `status: running`, `started_at`, `now` and `msmq` (`on`, `off` or `unavailable`), and
+`GET /api/queues` with its queues (`name`, `path`, `role` in/out, `owned`, `messages` waiting). The sandbox has `GET /sandbox/status`,
 `POST /sandbox/reset`, `POST /sandbox/clock {"now": ...}` and `POST /sandbox/shutdown`. Shutdown stops the service
 the same way an SCM stop does: work in hand is finished and `stop` goes into the record.
 
 Each service keeps its **system of record** as one JSON file in its data folder, rewritten atomically after every
 change, with an `activity` log (`reset`, `start` with mode and framework, `stop`, `clock_set`, then the service's
 own events).
+
+## Message Queuing (MSMQ)
+
+The services also talk over **MSMQ**: local private, **transactional** queues. .NET 8 and 10 have no
+`System.Messaging`, so the kit ([`Msmq.cs`](src/Harbor.ServiceKit/Msmq.cs)) uses the Windows MSMQ COM API and takes
+no package. Names are under the `--msmq` prefix (default `harbor`):
+
+| Queue | Written by | Read by | Message |
+|---|---|---|---|
+| `harbor.documents` | claims systems | Document Intake | label = file name, body = the document's JSON |
+| `harbor.documents.outcomes` | Document Intake | claims systems | one per filed document, label = `DOC-...`, `CorrelationId` = the queued document's message id |
+| `harbor.billing.payments` | the bank feed | Premium Scheduler | `{"invoice_id", "amount"}` |
+| `harbor.billing.invoices` | Premium Scheduler | the ledger | every invoice a run issues, once; label = invoice id |
+| `harbor.notifications` | Premium Scheduler (reminders), Service Monitor (alerts), anyone | Notification Relay | `{"template", "to", "data"}`, as in `queue\*.json` |
+| `harbor.notifications.dead` | Notification Relay | operations | a message dead after 3 refusals; label = `MSG-...` |
+
+- A service makes the queues it uses when it starts. A new queue gets an explicit ACL: SYSTEM, Administrators and its
+  creator have full control, and authenticated users may send, peek and receive, so a service running as LocalSystem
+  and a client running as a user can share it.
+- A reader takes **one message per transaction** under the service's work lock: its replies (the intake's outcome)
+  go out in the same transaction, so a message is filed and answered or put back, never half. Each record keeps the
+  message id (`queue_message_id`), and a message redelivered after a crash before the commit is only taken off the
+  queue. A reset (`--reset`, `POST /sandbox/reset`) also empties the queues the service owns (not the relay's
+  `notifications`, which the scheduler and the monitor only write to).
+- Without MSMQ (not installed, service stopped, or `--msmq off`) a service still runs on its folders and API, and
+  says so in `/health`, `/api/queues` and an `msmq_unavailable` activity.
+- `tools\msmq.ps1 -Install` installs the MSMQ feature (Administrator); `-Create`, `-List` and `-Remove [-Prefix p]`
+  provision, show and delete the queues.
 
 ## Document Intake (.NET 8): `intake.json`
 
@@ -78,6 +110,10 @@ document goes to `processed\<claim>\` and gets `receipts\<id>.json`. A rejected 
 | the claim exists, is open, and is on that policy | `unknown_claim`, `claim_closed`, `policy_mismatch` |
 | content (SHA-256) not already accepted | status `duplicate`, `duplicate_of` |
 
+A document can also be sent to `harbor.documents`: the label is its file name (a label that isn't a plain file name
+is rejected, `bad_label`), the rules are the same, and `source` is `msmq` instead of `inbox`. Every filed document,
+dropped or queued, accepted, rejected or duplicate, gets a message on `harbor.documents.outcomes`.
+
 Seed claims: CL-10001 (HM-4001, open), CL-10002 (HM-4002, open), CL-10003 (HM-4003, **closed**), CL-10004 (HM-4004,
 open), CL-10005 (HM-4001, open), CL-10006 (HM-4006, **closed**). API: `GET /api/claims`,
 `/api/documents[?status=&claim_id=]`, `/api/documents/{id}`, `/api/stats`.
@@ -96,6 +132,10 @@ as the day's run).
   remainder, so a term adds up to the premium exactly (1,000.00 monthly is 11 × 83.33 + 83.37).
 - Lapsed policies get no invoices and no late fees. `POST /api/payments {invoice_id, amount}` takes exactly the
   invoice amount (422 otherwise, 409 if it's already paid).
+- Payments also come from `harbor.billing.payments`, by the same rules. Every payment is recorded (`PAY-000001`,
+  `source` api or msmq, `applied` or `refused`: `malformed`, `unknown_invoice`, `already_paid`, `wrong_amount`).
+- Each run sends, in one MSMQ transaction, the invoices it issued to `harbor.billing.invoices` and a
+  `payment_reminder` per installment to the relay's `harbor.notifications` (to the policy's e-mail; HM-2006 has none).
 
 Seed policies (history: everything due by 2026-11-16 was invoiced, and all of it is paid except two):
 
@@ -109,12 +149,13 @@ Seed policies (history: everything due by 2026-11-16 was invoiced, and all of it
 | HM-2006 | annual | 980.00 | 2025-11-27 | renewal installment 2026-11-27 |
 
 API: `GET /api/policies`, `/api/policies/{id}/schedule[?count=]`, `/api/invoices[?policy_id=&status=&run_id=]`,
-`/api/runs`, `POST /api/runs`, `POST /api/payments`.
+`/api/runs`, `POST /api/runs`, `/api/payments[?status=&source=]`, `POST /api/payments`.
 
 ## Notification Relay (.NET 10): `relay.json`
 
-Requests are `{"template", "to", "data": {...}}`, taken from `queue\*.json` or `POST /api/messages` (201, or 422
-when refused). Each one is recorded as `MSG-000001` and sent by writing `outbox\email\<id>.eml` or
+Requests are `{"template", "to", "data": {...}}`, taken from `queue\*.json`, the MSMQ queue `harbor.notifications`
+(`source: msmq`; a body that isn't JSON is rejected `malformed` and kept in `rejected\`) or `POST /api/messages` (201,
+or 422 when refused). Each one is recorded as `MSG-000001` and sent by writing `outbox\email\<id>.eml` or
 `outbox\sms\<id>.txt`.
 
 | Rule | Outcome |
@@ -123,7 +164,7 @@ when refused). Each one is recorded as `MSG-000001` and sent by writing `outbox\
 | Recipient on the opt-out list (e-mail compared ignoring capitals) | `suppressed`, `opted_out` |
 | SMS between **21:00 and 08:00** on the service clock | `deferred` until 08:00; kept in the record, so it survives a restart |
 | SMS longer than 160 characters | parts of up to **153** characters, `(1/3) ...` |
-| Gateway refuses (`POST /sandbox/gateway {"refuse": {"<to>": n}}`) | `retrying`, after `--retry-base-ms` × 2^(n-1); after **3 attempts** `dead`, copied to `deadletter\` |
+| Gateway refuses (`POST /sandbox/gateway {"refuse": {"<to>": n}}`) | `retrying`, after `--retry-base-ms` × 2^(n-1); after **3 attempts** `dead`, copied to `deadletter\` and `harbor.notifications.dead` |
 
 Templates: `payment_reminder`, `claim_received`, `service_alert` (e-mail) and `payment_reminder_sms`,
 `claim_update_sms`. Opt-outs: `opted.out@example.com`, `+15550100999`. API: `GET /api/templates`, `/api/optouts`
@@ -131,13 +172,16 @@ Templates: `payment_reminder`, `claim_received`, `service_alert` (e-mail) and `p
 
 ## Service Monitor (.NET 10): `monitor.json`
 
-`--targets` holds `name=http://host:port` entries (checks `GET /health`) or `name=scm:ServiceName` entries (asks the
-SCM). The default is the other three services on their default ports. Every `--interval-ms` (default 5000) all
+`--targets` holds `name=http://host:port` entries (checks `GET /health`), `name=scm:ServiceName` entries (asks the
+SCM) or `name=msmq:queue` entries (a queue under the `--msmq` prefix, or a full `.\private$\name`: down if it can't be
+read, degraded with `--backlog-warn`, 100, or more messages waiting; the target shows `messages`). The default is the
+other three services on their default ports and the `documents`, `billing.payments` and `notifications` queues. Every `--interval-ms` (default 5000) all
 targets are checked at once, each with `--timeout-ms` (2000). A target is `up`, `degraded` (healthy but
 `--slow-ms`, 1000, or slower) or `down`. An alert `ALR-0001` opens after `--fail-threshold` (3) failures in a row
-and is resolved by the next check that reaches the target. With `--relay-url`, both are e-mailed to `--alert-to`
-(`ops@harbormutual.example`) through the relay's `service_alert` template, and the alert keeps the relay message
-ids. API: `GET /api/status` (`overall` ok / degraded / down), `/api/targets`, `/api/alerts[?open=true]`.
+and is resolved by the next check that reaches the target. Both are e-mailed to `--alert-to`
+(`ops@harbormutual.example`) through the relay's `service_alert` template: with `--relay-url` over HTTP (the alert
+keeps the relay message ids in `notices`), otherwise on `harbor.notifications` (the MSMQ message ids in
+`queued_notices`). API: `GET /api/status` (`overall` ok / degraded / down), `/api/targets`, `/api/alerts[?open=true]`.
 
 ## Planted defects
 
@@ -165,15 +209,23 @@ service's `Rules.cs` lists where its defects live.
 | Monitor | `never_resolves` | Alerts stay open after recovery | `test_an_alert_resolves_when_the_target_is_back` |
 | Monitor | `slow_counts_as_up` | Slow answers count as up | `test_a_slow_target_is_degraded` |
 | Monitor | `no_check_timeout` | One hung target stalls every check | `test_a_hung_target_does_not_stall_the_others` |
+| Intake | `outcome_only_when_accepted` | Rejected and duplicate documents get no outcome message | `test_every_filed_document_gets_an_outcome` |
+| Scheduler | `invoice_feed_resent` | Every run sends all open invoices (and reminders) to the queues again | `test_each_invoice_is_sent_to_the_feed_once` |
+| Relay | `poison_message_blocks_queue` | A queued request that isn't JSON is put back, so it blocks the queue | `test_a_request_that_is_not_json_does_not_block_the_queue` |
+| Monitor | `queue_backlog_ignored` | A queue with a backlog counts as up | `test_a_queue_backlog_makes_its_target_degraded` |
 
 ## The test suite
 
-A black-box pytest suite (stdlib HTTP, no other packages). It starts each service with its own data folder and a free
-port, acts on it through files and HTTP, and checks the API, the files and the record. Tests that target a planted
+A black-box pytest suite (stdlib HTTP; pywin32 for its own MSMQ client, [`tests/msmq.py`](tests/msmq.py)). It starts
+each service with its own data folder, a free port and a queue prefix of the test's own (`suite-<hex>`, the queues
+deleted afterwards), acts on it through files, HTTP and MSMQ, and checks the API, the files, the queues and the
+record. On a machine without MSMQ the queue tests are skipped, unless `HARBOR_REQUIRE_MSMQ=1` (CI) makes that a
+failure. Tests that target a planted
 defect are marked `@pytest.mark.catches("<defect>")`. `tests\test_windows_service.py` (marked `windows_service`)
 installs every service as a real Windows service under a throwaway name, starts it, checks that `/health` reports
 `mode: service` on the right runtime, stops it through the SCM, then removes it. It also checks that the monitor
-sees an `scm:` target stop. It needs Administrator and is skipped without it.
+sees an `scm:` target stop, and that an installed intake shares its queues with the suite's account. It needs
+Administrator and is skipped without it.
 
 ```bat
 py -3.12 -m venv .venv

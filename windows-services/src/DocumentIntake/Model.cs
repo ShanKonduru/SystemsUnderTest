@@ -17,7 +17,12 @@ public sealed class Claim
 public sealed class DocumentEntry
 {
     public string Id { get; set; } = "";
+    /// <summary>The file name (for a queued document, its message label).</summary>
     public string File { get; set; } = "";
+    /// <summary>inbox (a dropped or POSTed file) or msmq (the documents queue).</summary>
+    public string Source { get; set; } = "inbox";
+    /// <summary>MSMQ message id of a queued document.</summary>
+    public string? QueueMessageId { get; set; }
     public long Bytes { get; set; }
     public string Sha256 { get; set; } = "";
     public DocStatus Status { get; set; }

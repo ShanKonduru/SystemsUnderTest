@@ -7,6 +7,9 @@
 //   optout_case_sensitive      Rules.OptedOut         an opted-out e-mail address written in other capitals gets mail
 //   retry_forever              Rules.NextAttempt      a message the gateway keeps refusing is never dead-lettered
 //   deferred_lost_on_restart   RelayWorker            SMS deferred by quiet hours are forgotten after a restart
+//   poison_message_blocks_queue  NotificationQueueWorker  a request on the notifications queue that isn't JSON is
+//                                                     put back instead of rejected, so it is retried forever and
+//                                                     every request behind it waits
 using System.Text.RegularExpressions;
 
 namespace HarborMutual.Services.Relay;
@@ -22,7 +25,22 @@ public static partial class Rules
     public static readonly string[] Defects =
     [
         "quiet_hours_off_by_one", "sms_segments_160", "optout_case_sensitive", "retry_forever", "deferred_lost_on_restart",
+        "poison_message_blocks_queue",
     ];
+
+    /// <summary>A request body the relay can read at all: a JSON object.</summary>
+    public static bool IsJsonObject(string text)
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(text);
+            return doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return false;
+        }
+    }
 
     [GeneratedRegex(@"^[^@\s]+@[^@\s]+\.[^@\s]+$")]
     private static partial Regex Email();

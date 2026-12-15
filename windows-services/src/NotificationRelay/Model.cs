@@ -17,8 +17,10 @@ public sealed class Template
 public sealed class Message
 {
     public string Id { get; set; } = "";
-    /// <summary>The queue file it came from, or "api".</summary>
+    /// <summary>The queue file it came from, "api", or "msmq" (the notifications queue).</summary>
     public string Source { get; set; } = "";
+    /// <summary>MSMQ message id of a request taken from the notifications queue.</summary>
+    public string? QueueMessageId { get; set; }
     public Channel? Channel { get; set; }
     public string? To { get; set; }
     public string? Template { get; set; }

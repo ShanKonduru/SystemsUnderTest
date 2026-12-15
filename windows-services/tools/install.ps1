@@ -20,6 +20,10 @@ $display = @{ DocumentIntake = 'Document Intake'; PremiumScheduler = 'Premium Sc
               NotificationRelay = 'Notification Relay'; ServiceMonitor = 'Service Monitor' }[$Service]
 New-Service -Name $Name -BinaryPathName "`"$exe`" $Arguments".Trim() -DisplayName "Harbor Mutual $display ($Name)" `
     -Description "Harbor Mutual $display (fictitious; a system under test)" -StartupType $StartupType | Out-Null
+# The service's queues live in Message Queuing: the SCM starts MSMQ first (unless the service runs with --msmq off).
+if ((Get-Service -Name MSMQ -ErrorAction SilentlyContinue) -and $Arguments -notmatch '--msmq[ =]off') {
+    sc.exe config $Name depend= MSMQ | Out-Null
+}
 # Restart after a crash: 5 s, 10 s, then give up for the day.
 sc.exe failure $Name reset= 86400 actions= restart/5000/restart/10000// | Out-Null
 # A runtime installed per user (dotnet-install.ps1) is invisible to LocalSystem: point the service at it.

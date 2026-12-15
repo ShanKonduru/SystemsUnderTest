@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 from harness import Service, free_port, runtime_env, wait_until
+from msmq import Queues
 
 pytestmark = [
     pytest.mark.windows_service,
@@ -35,8 +36,8 @@ def state(name: str) -> str:
 class InstalledService(Service):
     """A Service whose process the SCM owns: started and stopped with sc.exe, not by the suite."""
 
-    def __init__(self, name: str, data: Path, record: str) -> None:
-        super().__init__(name, data, record)
+    def __init__(self, name: str, data: Path, record: str, msmq: str) -> None:
+        super().__init__(name, data, record, msmq)
         self.service_name = f"HarborSuite{name}{uuid.uuid4().hex[:6]}"
 
     def install(self) -> None:
@@ -75,11 +76,11 @@ class InstalledService(Service):
 
 
 @pytest.fixture
-def installed(built: None, tmp_path: Path) -> Iterator:
+def installed(built: None, tmp_path: Path, msmq_prefix: str) -> Iterator:
     made: list[InstalledService] = []
 
     def _install(name: str, record: str) -> InstalledService:
-        svc = InstalledService(name, tmp_path / name, record)
+        svc = InstalledService(name, tmp_path / name, record, msmq_prefix)
         svc.port = free_port()
         made.append(svc)
         svc.install()
@@ -117,3 +118,14 @@ def test_an_installed_intake_files_documents_and_the_monitor_sees_it(installed, 
     intake.stop_service()
     wait_until(lambda: monitor.get("/api/status").json()["targets"] == {"scm": "down", "http": "down"},
                what="both checks to see the stop")
+
+
+def test_an_installed_intake_shares_its_queues_with_other_accounts(installed, queues: Queues) -> None:
+    """The service runs as LocalSystem and makes its queues; the suite, another account, sends and receives on them."""
+    intake = installed("DocumentIntake", "intake.json")
+    assert intake.get("/api/queues").json()["msmq"] == "on"
+    doc = {"claim_id": "CL-10002", "policy_id": "HM-4002", "doc_type": "police_report", "pages": 2}
+    sent = queues.send("documents", doc, label="report.json")
+    wait_until(lambda: intake.get("/api/stats").json()["accepted"] == 1, what="the queued document to be filed")
+    [outcome] = queues.collect("documents.outcomes", 1)
+    assert (outcome.correlation_id, outcome.json()["status"]) == (sent, "accepted")

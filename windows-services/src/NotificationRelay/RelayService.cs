@@ -9,15 +9,17 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace HarborMutual.Services.Relay;
 
-/// <summary>Notification requests (a template, a recipient, the template's variables) arrive as files in data\queue or
-/// over POST /api/messages; the relay renders them and "sends" them by writing to data\outbox\email or \sms,
-/// deferring SMS in quiet hours, retrying a refusing gateway and dead-lettering what never goes through.</summary>
+/// <summary>Notification requests (a template, a recipient, the template's variables) arrive as files in data\queue,
+/// over POST /api/messages or on the MSMQ queue &lt;prefix&gt;.notifications (where the Premium Scheduler and the Service
+/// Monitor send theirs); the relay renders them and "sends" them by writing to data\outbox\email or \sms, deferring
+/// SMS in quiet hours, retrying a refusing gateway and dead-lettering what never goes through (data\deadletter and
+/// &lt;prefix&gt;.notifications.dead).</summary>
 public sealed class RelayService : HarborService<RelayRecord>
 {
     public override string Name => "NotificationRelay";
     public override string ServiceName => "HarborNotificationRelay";
     public override string DisplayName => "Harbor Mutual Notification Relay";
-    public override string Description => "Sends e-mail and SMS notifications from the queue folder and the API";
+    public override string Description => "Sends e-mail and SMS notifications from the queue folder, MSMQ and the API";
     public override string Prefix => "RELAY";
     public override int DefaultPort => 8723;
     public override IReadOnlyList<string> KnownDefects => Rules.Defects;
@@ -28,6 +30,14 @@ public sealed class RelayService : HarborService<RelayRecord>
     [
         OptionDef.Int("poll-ms", 250, 50, 60000, "How often the queue and due retries are checked, in ms"),
         OptionDef.Int("retry-base-ms", 1000, 50, 600000, "First retry delay; it doubles with every failed attempt"),
+    ];
+
+    public const string NotificationsQueue = "notifications", DeadQueue = "notifications.dead";
+
+    public override IReadOnlyList<QueueSpec> Queues =>
+    [
+        new(NotificationsQueue, QueueRole.In, true, "Requests: {\"template\", \"to\", \"data\"}, as in queue\\*.json"),
+        new(DeadQueue, QueueRole.Out, true, "Messages dead after 3 refused attempts: label = message id"),
     ];
 
     protected override RelayRecord Seed() => Relay.Seed.Record();
@@ -52,10 +62,10 @@ public sealed class RelayService : HarborService<RelayRecord>
     }
 
     /// <summary>Records a request and, unless it is refused, tries to send it at once.</summary>
-    public Message Accept(string source, string json)
+    public Message Accept(string source, string json, string? queueMessageId = null)
     {
         var now = Ctx.Clock.Now;
-        var msg = new Message { Source = source, ReceivedAt = now, Status = MessageStatus.Queued };
+        var msg = new Message { Source = source, ReceivedAt = now, Status = MessageStatus.Queued, QueueMessageId = queueMessageId };
         var templates = Store.Read(r => r.Templates.ToList());
         try
         {
@@ -163,7 +173,19 @@ public sealed class RelayService : HarborService<RelayRecord>
                     m.NextAttemptAt = null;
                     m.Outbox = dead;
                 });
-                File.WriteAllText(Ctx.PathIn(dead), Json.Serialize(Store.Read(r => r.Messages.First(x => x.Id == id))));
+                var deadJson = Json.Serialize(Store.Read(r => r.Messages.First(x => x.Id == id)));
+                File.WriteAllText(Ctx.PathIn(dead), deadJson);
+                if (Ctx.Msmq.On)
+                {
+                    try
+                    {
+                        Ctx.Msmq.Send(DeadQueue, id, deadJson);
+                    }
+                    catch (MsmqException e)
+                    {
+                        Log("dead_letter_not_queued", new { message_id = id, error = e.Message });
+                    }
+                }
             }
             else
             {
@@ -251,16 +273,30 @@ public sealed class RelayService : HarborService<RelayRecord>
         return true;
     }
 
+    /// <summary>A request from the notifications queue. False = put it back (only with a planted defect). A request
+    /// already recorded (redelivered after a crash before the commit) is only taken off the queue.</summary>
+    public bool TakeQueued(QueueMessage message)
+    {
+        if (Store.Read(r => r.Messages.Any(m => m.QueueMessageId == message.Id))) return true;
+        if (Has("poison_message_blocks_queue") && !Rules.IsJsonObject(message.Body)) return false;
+        var msg = Accept("msmq", message.Body, message.Id);
+        if (msg.Status == MessageStatus.Rejected)
+            File.WriteAllText(Path.Combine(Ctx.Folder("rejected"), $"{msg.Id}_msmq.json"), message.Body);
+        return true;
+    }
+
     public override void Configure(IServiceCollection services)
     {
         services.AddSingleton(this);
         services.AddHostedService<RelayWorker>();
+        services.AddHostedService<NotificationQueueWorker>();
     }
 
     public override object Status() => Store.Read(r => new
     {
         messages = r.Messages.Count,
         queued = Queued().Count(),
+        queued_msmq = Ctx.Msmq.On ? Ctx.Msmq.Depth(NotificationsQueue) : null,
     });
 
     public override void Map(WebApplication app)
@@ -360,6 +396,12 @@ public sealed class RelayService : HarborService<RelayRecord>
             Check.Equal(2, Rules.Segments(306, clean), "306 characters");
             Check.Equal(3, Rules.Segments(307, clean), "307 characters");
             Check.Equal(3, Rules.Split(new string('x', 307), 3).Count(), "parts");
+        });
+        yield return new("a queued request must be a JSON object", () =>
+        {
+            Check.True(Rules.IsJsonObject("{\"template\":\"x\"}"), "object");
+            Check.True(!Rules.IsJsonObject("[1]"), "array");
+            Check.True(!Rules.IsJsonObject("<xml/>"), "not JSON");
         });
         yield return new("three attempts, then the dead-letter folder", () =>
         {

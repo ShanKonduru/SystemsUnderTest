@@ -8,6 +8,8 @@
 //   late_fee_every_run     Rules.LateFeesDue        a late fee is charged on every run, not once
 //   lapsed_policy_billed   Rules.InstallmentsDue    lapsed policies are still invoiced
 //   no_catch_up            SchedulerWorker          a run missed while the service was stopped is not caught up
+//   invoice_feed_resent    Rules.Feed               every run sends all open invoices to the invoices queue (and
+//                                                   their reminders) again, not only the ones it issued
 using System.Globalization;
 using HarborMutual.Services.Kit;
 
@@ -21,7 +23,24 @@ public static class Rules
     public static readonly string[] Defects =
     [
         "month_end_drift", "remainder_dropped", "late_fee_every_run", "lapsed_policy_billed", "no_catch_up",
+        "invoice_feed_resent",
     ];
+
+    /// <summary>What a run sends to the invoices queue: the invoices it issued, each exactly once.</summary>
+    public static List<Invoice> Feed(SchedulerRecord r, BillingRun run, Func<string, bool> has)
+    {
+        var issued = run.Invoices.Concat(run.LateFees).ToHashSet();
+        return r.Invoices.Where(i => issued.Contains(i.Id) ||
+                                     (has("invoice_feed_resent") && i.Status == InvoiceStatus.Open))
+                         .ToList();
+    }
+
+    /// <summary>A payment from the queue or the API: null = it pays the invoice, else why it is refused.</summary>
+    public static string? Refusal(Invoice? invoice, decimal amount) =>
+        invoice is null ? "unknown_invoice"
+        : invoice.Status == InvoiceStatus.Paid ? "already_paid"
+        : amount != invoice.Amount ? "wrong_amount"
+        : null;
 
     public static int PerTerm(Plan plan) => plan switch { Plan.Monthly => 12, Plan.Quarterly => 4, _ => 1 };
     static int Months(Plan plan) => 12 / PerTerm(plan);

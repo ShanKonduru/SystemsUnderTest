@@ -6,6 +6,8 @@
 //   closed_claim_accepted       Rules.Validate          documents for a closed claim are accepted
 //   partial_read                IntakeWorker.Handle     a file still being written is read as it is
 //   backlog_ignored             IntakeWorker            files already in the inbox when the service starts are skipped
+//   outcome_only_when_accepted  Rules.SendsOutcome      only accepted documents get a message on the outcomes queue,
+//                                                       so a sender never hears of a rejection or a duplicate
 using System.Globalization;
 using System.Text.Json;
 
@@ -28,7 +30,12 @@ public static class Rules
     public static readonly string[] Defects =
     [
         "duplicate_by_name", "review_threshold_exclusive", "closed_claim_accepted", "partial_read", "backlog_ignored",
+        "outcome_only_when_accepted",
     ];
+
+    /// <summary>Every filed document, whatever its status, gets an outcome message.</summary>
+    public static bool SendsOutcome(DocStatus status, Func<string, bool> has) =>
+        status == DocStatus.Accepted || !has("outcome_only_when_accepted");
 
     public static bool NeedsReview(decimal amount, Func<string, bool> has) =>
         has("review_threshold_exclusive") ? amount > ReviewAt : amount >= ReviewAt;

@@ -8,7 +8,9 @@ using Microsoft.Extensions.DependencyInjection;
 namespace HarborMutual.Services.Scheduler;
 
 /// <summary>The nightly billing run: at --run-at every day it invoices the installments falling due within
-/// --lead-days and charges late fees, writing each invoice to data\invoices and the run to scheduler.json.</summary>
+/// --lead-days and charges late fees, writing each invoice to data\invoices and the run to scheduler.json. Over MSMQ it
+/// sends each run's invoices to &lt;prefix&gt;.billing.invoices and a payment reminder per installment to the
+/// Notification Relay's &lt;prefix&gt;.notifications, and takes payments from &lt;prefix&gt;.billing.payments.</summary>
 public sealed class SchedulerService : HarborService<SchedulerRecord>
 {
     public override string Name => "PremiumScheduler";
@@ -26,6 +28,16 @@ public sealed class SchedulerService : HarborService<SchedulerRecord>
     [
         OptionDef.TimeOfDay("run-at", "02:00", "Time of the daily billing run on the service clock"),
         OptionDef.Int("lead-days", 14, 0, 90, "Invoice installments falling due within this many days"),
+    ];
+
+    public const string PaymentsQueue = "billing.payments", InvoicesQueue = "billing.invoices",
+                        NotificationsQueue = "notifications";
+
+    public override IReadOnlyList<QueueSpec> Queues =>
+    [
+        new(PaymentsQueue, QueueRole.In, true, "Payments: {\"invoice_id\", \"amount\"}"),
+        new(InvoicesQueue, QueueRole.Out, true, "Every invoice a run issues, once: label = invoice id"),
+        new(NotificationsQueue, QueueRole.Out, false, "Payment reminders for the Notification Relay (payment_reminder)"),
     ];
 
     protected override SchedulerRecord Seed() => Scheduler.Seed.Record();
@@ -71,13 +83,108 @@ public sealed class SchedulerService : HarborService<SchedulerRecord>
             var inv = Store.Read(r => r.Invoices.First(i => i.Id == id));
             File.WriteAllText(Ctx.PathIn("invoices", id + ".json"), Json.Serialize(inv));
         }
+        Publish(run);
         return run;
+    }
+
+    /// <summary>The run's invoices to the invoices queue and their reminders to the relay, in one MSMQ transaction:
+    /// all of them go out or none does. A failure is recorded (run_not_published); the run itself stands.</summary>
+    void Publish(BillingRun run)
+    {
+        if (!Ctx.Msmq.On) return;
+        var (feed, policies) = Store.Read(r => (Rules.Feed(r, run, Has), r.Policies.ToDictionary(p => p.PolicyId)));
+        var reminders = 0;
+        try
+        {
+            using var tx = Ctx.Msmq.Begin();
+            foreach (var inv in feed)
+            {
+                Ctx.Msmq.Send(InvoicesQueue, inv.Id, Json.Serialize(inv), tx);
+                var policy = policies[inv.PolicyId];
+                if (inv.Kind != InvoiceKind.Installment || policy.Email is null) continue;
+                var reminder = new
+                {
+                    template = "payment_reminder",
+                    to = policy.Email,
+                    data = new Dictionary<string, string>
+                    {
+                        ["name"] = policy.Holder,
+                        ["amount"] = inv.Amount.ToString("0.00", CultureInfo.InvariantCulture),
+                        ["policy_id"] = policy.PolicyId,
+                        ["due_date"] = inv.DueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    },
+                };
+                Ctx.Msmq.Send(NotificationsQueue, inv.Id, Json.Serialize(reminder), tx);
+                reminders++;
+            }
+            tx.Commit();
+            Log("run_published", new { run_id = run.Id, invoices = feed.Count, reminders });
+        }
+        catch (MsmqException e)
+        {
+            Log("run_not_published", new { run_id = run.Id, error = e.Message });
+        }
+    }
+
+    /// <summary>Applies one payment (API or queue) and records it, applied or refused.</summary>
+    public Payment Pay(string source, string? invoiceId, decimal? amount, string? queueMessageId, string? malformed = null)
+    {
+        var now = Ctx.Clock.Now;
+        return Store.Update(r =>
+        {
+            var inv = r.Invoices.FirstOrDefault(i => i.Id == invoiceId);
+            var reason = malformed ?? Rules.Refusal(inv, amount ?? 0m);
+            var pay = new Payment
+            {
+                Id = "PAY-" + (r.Payments.Count + 1).ToString("D6", CultureInfo.InvariantCulture),
+                Source = source, InvoiceId = invoiceId, Amount = amount, At = now, QueueMessageId = queueMessageId,
+                Status = reason is null ? PaymentStatus.Applied : PaymentStatus.Refused, Reason = reason,
+            };
+            r.Payments.Add(pay);
+            if (reason is null)
+            {
+                inv!.Status = InvoiceStatus.Paid;
+                inv.PaidAt = now;
+                r.Activity.Add(new Activity { At = now, Kind = "payment", Detail = new { invoice_id = inv.Id, amount = inv.Amount, source } });
+            }
+            else
+            {
+                r.Activity.Add(new Activity { At = now, Kind = "payment_refused", Detail = new { payment_id = pay.Id, invoice_id = invoiceId, reason, source } });
+            }
+            return pay;
+        });
+    }
+
+    /// <summary>A payment from the payments queue; one already taken (a redelivery) is only taken off the queue.</summary>
+    public void PayQueued(QueueMessage message)
+    {
+        if (Store.Read(r => r.Payments.Any(p => p.QueueMessageId == message.Id))) return;
+        string? invoiceId = null;
+        decimal? amount = null;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(message.Body);
+            var root = doc.RootElement;
+            if (root.ValueKind == System.Text.Json.JsonValueKind.Object)
+            {
+                if (root.TryGetProperty("invoice_id", out var i) && i.ValueKind == System.Text.Json.JsonValueKind.String)
+                    invoiceId = i.GetString();
+                if (root.TryGetProperty("amount", out var a) && a.ValueKind == System.Text.Json.JsonValueKind.Number &&
+                    a.TryGetDecimal(out var d))
+                    amount = d;
+            }
+        }
+        catch (System.Text.Json.JsonException)
+        {
+        }
+        Pay("msmq", invoiceId, amount, message.Id, invoiceId is null || amount is null ? "malformed" : null);
     }
 
     public override void Configure(IServiceCollection services)
     {
         services.AddSingleton(this);
         services.AddHostedService<SchedulerWorker>();
+        services.AddHostedService<PaymentQueueWorker>();
     }
 
     public override object Status() => Store.Read(r => new
@@ -85,6 +192,7 @@ public sealed class SchedulerService : HarborService<SchedulerRecord>
         runs = r.Runs.Count,
         last_scheduled_run = r.LastScheduledRun,
         open_invoices = r.Invoices.Count(i => i.Status == InvoiceStatus.Open),
+        queued_payments = Ctx.Msmq.On ? Ctx.Msmq.Depth(PaymentsQueue) : null,
     });
 
     public override void Map(WebApplication app)
@@ -120,21 +228,30 @@ public sealed class SchedulerService : HarborService<SchedulerRecord>
                 Ctx.Work.Release();
             }
         });
-        app.MapPost("/api/payments", (PaymentRequest pay) =>
+        app.MapGet("/api/payments", ([FromQuery] string? status, [FromQuery] string? source) =>
+            Store.Read(r => r.Payments
+                .Where(p => status is null || string.Equals(p.Status.ToString(), status, StringComparison.OrdinalIgnoreCase))
+                .Where(p => source is null || p.Source == source)
+                .ToList()));
+        app.MapPost("/api/payments", async (PaymentRequest req) =>
         {
-            var now = Ctx.Clock.Now;
-            return Store.Update(r =>
+            await Ctx.Work.WaitAsync();
+            try
             {
-                var inv = r.Invoices.FirstOrDefault(i => i.Id == pay.InvoiceId);
-                if (inv is null) return Results.Json(new { error = $"no invoice {pay.InvoiceId}" }, statusCode: 404);
-                if (inv.Status == InvoiceStatus.Paid) return Results.Json(new { error = "already paid" }, statusCode: 409);
-                if (pay.Amount != inv.Amount)
-                    return Results.Json(new { error = $"pay exactly {inv.Amount.ToString("0.00", CultureInfo.InvariantCulture)}" }, statusCode: 422);
-                inv.Status = InvoiceStatus.Paid;
-                inv.PaidAt = now;
-                r.Activity.Add(new Activity { At = now, Kind = "payment", Detail = new { invoice_id = inv.Id, amount = inv.Amount } });
-                return Results.Json(inv);
-            });
+                var pay = Pay("api", req.InvoiceId, req.Amount, null);
+                var inv = Store.Read(r => r.Invoices.FirstOrDefault(i => i.Id == req.InvoiceId));
+                return pay.Reason switch
+                {
+                    null => Results.Json(inv),
+                    "unknown_invoice" => Results.Json(new { error = $"no invoice {req.InvoiceId}" }, statusCode: 404),
+                    "already_paid" => Results.Json(new { error = "already paid" }, statusCode: 409),
+                    _ => Results.Json(new { error = $"pay exactly {inv!.Amount.ToString("0.00", CultureInfo.InvariantCulture)}" }, statusCode: 422),
+                };
+            }
+            finally
+            {
+                Ctx.Work.Release();
+            }
         });
     }
 
@@ -183,6 +300,20 @@ public sealed class SchedulerService : HarborService<SchedulerRecord>
             Check.Equal("INV-HM-2005-08-LF1", string.Join(" ", fees.Select(f => f.Id)), "10 days (lapsed HM-2004 skipped)");
             r.Invoices.AddRange(fees);
             Check.Equal(0, Rules.LateFeesDue(r, new DateOnly(2026, 11, 4), clean).Count(), "charged once");
+        });
+        yield return new("a run's feed is the invoices it issued, once", () =>
+        {
+            var r = Scheduler.Seed.Record();
+            var run = new BillingRun { Invoices = ["INV-HM-2001-01"], LateFees = [] };
+            Check.Equal("INV-HM-2001-01", string.Join(" ", Rules.Feed(r, run, clean).Select(i => i.Id)), "feed");
+        });
+        yield return new("a payment pays exactly its open invoice", () =>
+        {
+            var open = new Invoice { Id = "I", Amount = 125.00m, Status = InvoiceStatus.Open };
+            Check.Equal(null, Rules.Refusal(open, 125.00m), "exact");
+            Check.Equal("wrong_amount", Rules.Refusal(open, 125.01m), "too much");
+            Check.Equal("unknown_invoice", Rules.Refusal(null, 1m), "no invoice");
+            Check.Equal("already_paid", Rules.Refusal(new Invoice { Status = InvoiceStatus.Paid }, 0m), "paid");
         });
         yield return new("the daily run time", () =>
         {

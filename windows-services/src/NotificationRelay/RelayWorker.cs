@@ -77,3 +77,13 @@ public sealed class RelayWorker(RelayService svc, ServiceContext ctx, ILogger<Re
         return true;
     }
 }
+
+/// <summary>Takes requests from the &lt;prefix&gt;.notifications queue, one MSMQ transaction each.</summary>
+public sealed class NotificationQueueWorker(RelayService svc, ServiceContext ctx, ILogger<NotificationQueueWorker> log)
+    : QueueConsumer(ctx, log)
+{
+    protected override string QueueName => RelayService.NotificationsQueue;
+    protected override int RetryMs => Ctx.Options.Int("poll-ms");
+
+    protected override bool Handle(QueueMessage message, MsmqTransaction tx) => svc.TakeQueued(message);
+}

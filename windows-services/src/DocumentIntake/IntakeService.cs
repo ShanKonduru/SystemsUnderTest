@@ -9,14 +9,15 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace HarborMutual.Services.Intake;
 
-/// <summary>Claim documents dropped into data\inbox are checked against the open claims, filed under processed\ or
-/// rejected\, and recorded in intake.json; an accepted one gets a receipt.</summary>
+/// <summary>Claim documents dropped into data\inbox or sent to the MSMQ queue &lt;prefix&gt;.documents are checked against
+/// the open claims, filed under processed\ or rejected\, and recorded in intake.json; an accepted one gets a receipt.
+/// Every filed document's outcome is sent to &lt;prefix&gt;.documents.outcomes.</summary>
 public sealed partial class IntakeService : HarborService<IntakeRecord>
 {
     public override string Name => "DocumentIntake";
     public override string ServiceName => "HarborDocumentIntake";
     public override string DisplayName => "Harbor Mutual Document Intake";
-    public override string Description => "Files claim documents dropped into the inbox folder";
+    public override string Description => "Files claim documents dropped into the inbox folder or sent to its queue";
     public override string Prefix => "INTAKE";
     public override int DefaultPort => 8721;
     public override IReadOnlyList<string> KnownDefects => Rules.Defects;
@@ -26,6 +27,14 @@ public sealed partial class IntakeService : HarborService<IntakeRecord>
     public override IEnumerable<OptionDef> ExtraOptions =>
     [
         OptionDef.Int("poll-ms", 1000, 100, 60000, "Inbox scan interval besides the folder watcher, in ms"),
+    ];
+
+    public const string DocumentsQueue = "documents", OutcomesQueue = "documents.outcomes";
+
+    public override IReadOnlyList<QueueSpec> Queues =>
+    [
+        new(DocumentsQueue, QueueRole.In, true, "Claim documents: label = file name, body = the document's JSON"),
+        new(OutcomesQueue, QueueRole.Out, true, "One message per filed document: accepted, rejected or duplicate"),
     ];
 
     protected override IntakeRecord Seed() => Intake.Seed.Record();
@@ -71,16 +80,7 @@ public sealed partial class IntakeService : HarborService<IntakeRecord>
             return false;
         }
 
-        var sha = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
-        var text = Encoding.UTF8.GetString(bytes).TrimStart('﻿');
-        var now = Ctx.Clock.Now;
-        var (id, verdict) = Store.Read(r =>
-        {
-            var v = Rules.Validate(name, bytes.LongLength, text, r.Claims, Has);
-            if (v.Status == DocStatus.Accepted && Rules.FindDuplicate(name, sha, r.Documents, Has) is { } original)
-                v = v with { Status = DocStatus.Duplicate, Reason = "duplicate", DuplicateOf = original.Id, NeedsReview = false };
-            return (Rules.DocumentId(r.NextNumber), v);
-        });
+        var (id, sha, verdict) = Judge(name, bytes);
 
         var stored = verdict.Status == DocStatus.Accepted
             ? Path.Combine("processed", verdict.ClaimId!, $"{id}_{name}")
@@ -102,13 +102,60 @@ public sealed partial class IntakeService : HarborService<IntakeRecord>
             return false;
         }
 
-        var entry = new DocumentEntry
+        Commit(Entry(id, name, bytes, sha, verdict, stored, "inbox"), null, null);
+        return true;
+    }
+
+    /// <summary>A document from the documents queue, inside the transaction that takes it: its label is its file
+    /// name, and its outcome goes out with the take or not at all. A message already filed (redelivered after a
+    /// crash between filing and commit) is only taken off the queue.</summary>
+    public void HandleQueued(QueueMessage message, MsmqTransaction tx)
+    {
+        if (Store.Read(r => r.Documents.Any(d => d.QueueMessageId == message.Id))) return;
+        var bytes = Encoding.UTF8.GetBytes(message.Body);
+        var label = message.Label.Trim();
+        var named = FileName().IsMatch(label) && !label.EndsWith(".partial", StringComparison.OrdinalIgnoreCase) &&
+                    !label.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase);
+        var (id, sha, verdict) = Judge(named ? label : "msmq.json", bytes);
+        if (!named) verdict = new Verdict(DocStatus.Rejected, "bad_label");
+        var stored = verdict.Status == DocStatus.Accepted
+            ? Path.Combine("processed", verdict.ClaimId!, $"{id}_{label}")
+            : Path.Combine("rejected", $"{id}_{(named ? label : "msmq.json")}");
+        Directory.CreateDirectory(Path.GetDirectoryName(Ctx.PathIn(stored))!);
+        File.WriteAllBytes(Ctx.PathIn(stored), bytes);
+        var entry = Entry(id, label, bytes, sha, verdict, stored, "msmq");
+        entry.QueueMessageId = message.Id;
+        Commit(entry, tx, message.RawId);
+    }
+
+    (string Id, string Sha, Verdict Verdict) Judge(string name, byte[] bytes)
+    {
+        var sha = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+        var text = Encoding.UTF8.GetString(bytes).TrimStart('\ufeff');
+        return Store.Read(r =>
         {
-            Id = id, File = name, Bytes = bytes.LongLength, Sha256 = sha, Status = verdict.Status,
-            Reason = verdict.Reason, DuplicateOf = verdict.DuplicateOf, ClaimId = verdict.ClaimId,
-            PolicyId = verdict.PolicyId, DocType = verdict.DocType, Pages = verdict.Pages, Amount = verdict.Amount,
-            NeedsReview = verdict.NeedsReview, ReceivedAt = now, StoredAs = stored,
-        };
+            var v = Rules.Validate(name, bytes.LongLength, text, r.Claims, Has);
+            if (v.Status == DocStatus.Accepted && Rules.FindDuplicate(name, sha, r.Documents, Has) is { } original)
+                v = v with { Status = DocStatus.Duplicate, Reason = "duplicate", DuplicateOf = original.Id, NeedsReview = false };
+            return (Rules.DocumentId(r.NextNumber), sha, v);
+        });
+    }
+
+    DocumentEntry Entry(string id, string name, byte[] bytes, string sha, Verdict verdict, string stored, string source) => new()
+    {
+        Id = id, File = name, Source = source, Bytes = bytes.LongLength, Sha256 = sha, Status = verdict.Status,
+        Reason = verdict.Reason, DuplicateOf = verdict.DuplicateOf, ClaimId = verdict.ClaimId,
+        PolicyId = verdict.PolicyId, DocType = verdict.DocType, Pages = verdict.Pages, Amount = verdict.Amount,
+        NeedsReview = verdict.NeedsReview, ReceivedAt = Ctx.Clock.Now, StoredAs = stored,
+    };
+
+    /// <summary>Records the document, writes its receipt or reason and sends its outcome: inside tx for a queued
+    /// document (before the record, so a failed send files nothing), on its own afterwards for a dropped file.</summary>
+    void Commit(DocumentEntry entry, MsmqTransaction? tx, byte[]? correlationId)
+    {
+        var id = entry.Id;
+        var now = entry.ReceivedAt;
+        if (tx is not null) SendOutcome(entry, tx, correlationId);
         Store.Update(r =>
         {
             r.NextNumber++;
@@ -116,11 +163,11 @@ public sealed partial class IntakeService : HarborService<IntakeRecord>
             r.Activity.Add(new Activity
             {
                 At = now,
-                Kind = "document_" + verdict.Status.ToString().ToLowerInvariant(),
-                Detail = new { document_id = id, file = name, reason = verdict.Reason },
+                Kind = "document_" + entry.Status.ToString().ToLowerInvariant(),
+                Detail = new { document_id = id, file = entry.File, reason = entry.Reason, source = entry.Source },
             });
         });
-        if (verdict.Status == DocStatus.Accepted)
+        if (entry.Status == DocStatus.Accepted)
         {
             var receipt = new
             {
@@ -131,9 +178,31 @@ public sealed partial class IntakeService : HarborService<IntakeRecord>
         }
         else
         {
-            File.WriteAllText(Ctx.PathIn("rejected", id + ".reason.txt"), verdict.Reason + Environment.NewLine);
+            File.WriteAllText(Ctx.PathIn("rejected", id + ".reason.txt"), entry.Reason + Environment.NewLine);
         }
-        return true;
+        if (tx is null && Ctx.Msmq.On)
+        {
+            try
+            {
+                SendOutcome(entry, null, null);
+            }
+            catch (MsmqException e)
+            {
+                Log("outcome_not_sent", new { document_id = id, error = e.Message });
+            }
+        }
+    }
+
+    void SendOutcome(DocumentEntry e, MsmqTransaction? tx, byte[]? correlationId)
+    {
+        if (!Ctx.Msmq.On || !Rules.SendsOutcome(e.Status, Has)) return;
+        var outcome = new
+        {
+            document_id = e.Id, file = e.File, source = e.Source, status = e.Status, reason = e.Reason,
+            duplicate_of = e.DuplicateOf, claim_id = e.ClaimId, policy_id = e.PolicyId, doc_type = e.DocType,
+            needs_review = e.NeedsReview, received_at = e.ReceivedAt,
+        };
+        Ctx.Msmq.Send(OutcomesQueue, e.Id, Json.Serialize(outcome), tx, correlationId);
     }
 
     static byte[] ReadAll(Stream stream)
@@ -150,12 +219,14 @@ public sealed partial class IntakeService : HarborService<IntakeRecord>
     {
         services.AddSingleton(this);
         services.AddHostedService<IntakeWorker>();
+        services.AddHostedService<DocumentQueueWorker>();
     }
 
     public override object Status() => new
     {
         documents = Store.Read(r => r.Documents.Count),
         waiting = Waiting().Count(),
+        queued = Ctx.Msmq.On ? Ctx.Msmq.Depth(DocumentsQueue) : null,
     };
 
     public override void Map(WebApplication app)
@@ -250,6 +321,11 @@ public sealed partial class IntakeService : HarborService<IntakeRecord>
             var docs = new List<DocumentEntry> { new() { Id = "DOC-000001", File = "a.json", Sha256 = "abc", Status = DocStatus.Accepted } };
             Check.Equal("DOC-000001", Rules.FindDuplicate("b.json", "abc", docs, clean)?.Id, "same content, new name");
             Check.Equal(null, Rules.FindDuplicate("a.json", "def", docs, clean)?.Id, "same name, new content");
+        });
+        yield return new("every filed document gets an outcome message", () =>
+        {
+            foreach (var status in Enum.GetValues<DocStatus>())
+                Check.True(Rules.SendsOutcome(status, clean), status.ToString());
         });
     }
 }

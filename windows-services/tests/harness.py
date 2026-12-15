@@ -81,10 +81,11 @@ def http(method: str, url: str, body: Any = None, headers: dict[str, str] | None
 
 
 class Service:
-    """One service process with its own data folder and port."""
+    """One service process with its own data folder, port and MSMQ queue prefix ("off": no MSMQ)."""
 
-    def __init__(self, name: str, data: Path, record: str, **options: Any) -> None:
+    def __init__(self, name: str, data: Path, record: str, msmq: str = "off", **options: Any) -> None:
         self.name = name
+        self.msmq = msmq
         self.exe = EXES[name]
         self.data = data
         self.record_file = data / record
@@ -97,7 +98,8 @@ class Service:
         return f"http://127.0.0.1:{self.port}"
 
     def args(self, reset: bool, options: dict[str, Any]) -> list[str]:
-        args = [str(self.exe), "--data", str(self.data), "--port", str(self.port), "--sandbox-token", TOKEN]
+        args = [str(self.exe), "--data", str(self.data), "--port", str(self.port), "--sandbox-token", TOKEN,
+                "--msmq", self.msmq]
         for key, value in options.items():
             args += [f"--{key.replace('_', '-')}", str(value)]
         return args + (["--reset"] if reset else [])

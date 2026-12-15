@@ -15,12 +15,13 @@ public static class Seed
         {
             Policies =
             [
-                P("HM-2001", "Ada Okafor", Plan.Monthly, 1200.00m, new(2026, 1, 31)),
-                P("HM-2002", "Tunde Bello", Plan.Quarterly, 2400.00m, new(2026, 2, 20)),
-                P("HM-2003", "Mira Novak", Plan.Monthly, 1000.00m, new(2025, 12, 25)),
-                P("HM-2004", "Erik Lindqvist", Plan.Monthly, 900.00m, new(2026, 2, 22), PolicyStatus.Lapsed),
-                P("HM-2005", "Lina Haddad", Plan.Monthly, 1500.00m, new(2026, 3, 24)),
-                P("HM-2006", "Kofi Mensah", Plan.Annual, 980.00m, new(2025, 11, 27)),
+                P("HM-2001", "Ada Okafor", Plan.Monthly, 1200.00m, new(2026, 1, 31), "ada.okafor@example.com"),
+                P("HM-2002", "Tunde Bello", Plan.Quarterly, 2400.00m, new(2026, 2, 20), "tunde.bello@example.com"),
+                P("HM-2003", "Mira Novak", Plan.Monthly, 1000.00m, new(2025, 12, 25), "mira.novak@example.com"),
+                P("HM-2004", "Erik Lindqvist", Plan.Monthly, 900.00m, new(2026, 2, 22), "erik.lindqvist@example.com",
+                  PolicyStatus.Lapsed),
+                P("HM-2005", "Lina Haddad", Plan.Monthly, 1500.00m, new(2026, 3, 24), "lina.haddad@example.com"),
+                P("HM-2006", "Kofi Mensah", Plan.Annual, 980.00m, new(2025, 11, 27), null),
             ],
             LastScheduledRun = LastRun,
         };
@@ -47,7 +48,11 @@ public static class Seed
         return r;
     }
 
-    static Policy P(string id, string holder, Plan plan, decimal premium, DateOnly start,
+    static Policy P(string id, string holder, Plan plan, decimal premium, DateOnly start, string? email,
                     PolicyStatus status = PolicyStatus.Active) =>
-        new() { PolicyId = id, Holder = holder, Plan = plan, AnnualPremium = premium, StartDate = start, Status = status };
+        new()
+        {
+            PolicyId = id, Holder = holder, Email = email, Plan = plan, AnnualPremium = premium, StartDate = start,
+            Status = status,
+        };
 }
