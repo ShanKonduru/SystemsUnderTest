@@ -24,8 +24,7 @@ PATTERN = re.compile("|".join(re.escape(n) for n in FORBIDDEN), re.IGNORECASE)
 
 SKIP_DIRS = {"node_modules", "build", "third_party", ".venv", ".angular", "dist", "__pycache__", ".pytest_cache",
              ".ruff_cache", ".mypy_cache", "test-output", ".data"}
-# The hand-over note quotes the payer mapping it asked for; it is kept as received.
-SKIP_FILES = {Path("docs") / "handover-from-claims-poc.md"}
+SKIP_FILES: set[Path] = set()
 
 
 def text_files() -> list[Path]:
