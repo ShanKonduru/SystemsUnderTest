@@ -1,0 +1,7 @@
+# The image is built from the host-built payload only (scripts\Build-Dist.ps1 -> dist\)
+# plus the container folder; everything else (node_modules, .venv, build trees, data) stays out
+# of the build context.
+*
+!dist/
+!container/
+dist/.ui-build/

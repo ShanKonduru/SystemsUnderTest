@@ -1,0 +1,26 @@
+{
+  "_comment": "Minimum line coverage per file (Coverage-Services.ps1, coverage_report.py). Files in no group are reported, not gated: service_host.cpp and the main.cpp files are process level (install, SCM) and measured with -Ecosystem.",
+  "default_min": 0,
+  "groups": {
+    "key paths": {
+      "min": 95,
+      "files": [
+        "validator/rules.cpp", "validator/validator_handler.cpp",
+        "adjudicator/formula.cpp", "adjudicator/adjudicator_handler.cpp",
+        "intake/intake_handler.cpp", "common/claim_messages.cpp", "common/messages.cpp",
+        "file_ingest/edi837.cpp", "file_ingest/ingestor.cpp", "file_ingest/ack.cpp", "file_ingest/digest.cpp"
+      ]
+    },
+    "core": {
+      "min": 80,
+      "files": [
+        "common/claim_store.cpp", "common/config.cpp", "common/heartbeat.cpp", "common/logger.cpp",
+        "common/sqlite_db.cpp", "common/util.cpp", "file_ingest/x12.cpp"
+      ]
+    },
+    "msmq": {
+      "min": 85,
+      "files": ["common/msmq.cpp", "common/message_loop.cpp"]
+    }
+  }
+}

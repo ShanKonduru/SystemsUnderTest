@@ -1,0 +1,9 @@
+:host { display: block; max-width: 900px; }
+h1 small { font-size: 14px; color: var(--im-muted); font-weight: normal; }
+.generators { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.rule { min-width: 340px; }
+.generated { color: var(--im-muted); }
+.form { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 4px 16px; margin-top: 16px; }
+.actions { grid-column: 1 / -1; display: flex; gap: 16px; align-items: center; }
+.err { color: #b71c1c; }
+.banner { background: #fdecea; color: #b71c1c; padding: 8px 12px; border-radius: 6px; margin-top: 12px; }

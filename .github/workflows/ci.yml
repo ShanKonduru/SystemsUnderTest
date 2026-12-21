@@ -709,6 +709,50 @@ jobs:
         run: .venv\Scripts\python -m pytest -q --no-build
       - name: defect matrix (every planted defect is caught)
         run: .venv\Scripts\python tools\defect_matrix.py
+  sut-claims-services:
+    name: claims services (C++ services, MSMQ, API, UI)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: cmd
+        working-directory: claims-services
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - name: Message Queuing (MSMQ)
+        shell: powershell
+        run: ..\windows-services\tools\msmq.ps1 -Install
+      - name: build the services and run ctest (warnings are errors)
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\Build-Services.ps1 -Test
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
+        with:
+          python-version: "3.12"
+      - name: install the API and the test requirements
+        run: |
+          python -m venv .venv || exit /b 1
+          .venv\Scripts\python -m pip install -e "api[dev]" -r tests\requirements.txt
+      - name: monitoring API - lint, type-check, tests + 95% coverage gate
+        working-directory: claims-services/api
+        run: |
+          ..\.venv\Scripts\python -m ruff check claimsapi tests || exit /b 1
+          ..\.venv\Scripts\python -m mypy || exit /b 1
+          ..\.venv\Scripts\python -m pytest -q --cov
+      - name: queues and database for the white-box tests
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\Setup-Msmq.ps1 || exit /b 1
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\Setup-Db.ps1
+      - name: white-box tests (schema, seed, scripts, executables, MSMQ interop)
+        working-directory: claims-services/tests
+        run: ..\.venv\Scripts\python -m pytest -q -m "not devbox"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: "24"
+      - name: UI - unit tests in headless Chrome and the production build
+        working-directory: claims-services/ui
+        run: |
+          call npm ci || exit /b 1
+          call npm run test:ci || exit /b 1
+          call npm run build
 
   # After every app's tests pass on main: publish the images TruAssure's pilot tests run (black-box, over HTTP).
   # Tags: sha-<commit> (what TruAssure pins) and latest.

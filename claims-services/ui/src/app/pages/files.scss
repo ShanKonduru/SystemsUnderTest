@@ -1,0 +1,16 @@
+:host { display: block; }
+.upload { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 16px; }
+.upload .picker { display: none; }
+.upload .hint { color: var(--im-muted); font-size: 13px; }
+.upload .note { flex-basis: 100%; padding: 8px 12px; border-radius: 6px; }
+.upload .note.ok { background: #e8f5e9; color: #1b5e20; }
+.upload .note.bad { background: #fdecea; color: #b71c1c; }
+.filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 12px; }
+.filters .search { min-width: 300px; flex: 1; }
+.total { color: var(--im-muted); font-size: 13px; }
+.banner { background: #fdecea; color: #b71c1c; padding: 8px 12px; border-radius: 6px; margin-bottom: 8px; }
+.table-wrap { overflow-x: auto; }
+.empty { text-align: center; color: var(--im-muted); padding: 24px; }
+.code { font-family: monospace; font-weight: 600; }
+.mono { font-family: monospace; }
+tr.just-uploaded { background: #fffde7; }

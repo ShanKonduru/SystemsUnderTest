@@ -1,0 +1,115 @@
+<h1>Submit a claim <small>(demo)</small></h1>
+
+@if (refError()) {
+  <div class="banner" data-testid="submit-ref-error">Reference data not available: {{ refError() }}</div>
+}
+
+<div class="generators">
+  <button mat-stroked-button type="button" data-testid="generate-valid" [disabled]="!ref()" (click)="generateValid()">
+    Generate random valid claim
+  </button>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic" class="rule">
+    <mat-label>Rule to break</mat-label>
+    <mat-select data-testid="invalid-kind" [value]="invalidKind()" (valueChange)="invalidKind.set($event)">
+      <mat-option value="">Any (random)</mat-option>
+      @for (k of invalidKinds; track k[0]) {
+        <mat-option [value]="k[0]" [attr.data-testid]="'invalid-kind-' + k[0]">{{ k[0] }} – {{ k[1] }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+  <button
+    mat-stroked-button
+    type="button"
+    data-testid="generate-invalid"
+    [disabled]="!ref()"
+    (click)="generateInvalid()"
+  >
+    Generate random invalid claim
+  </button>
+</div>
+@if (generated()) {
+  <p class="generated" data-testid="generated-note">{{ generated() }}</p>
+}
+
+<form [formGroup]="form" (ngSubmit)="submit()" class="form" data-testid="submit-form">
+  <mat-form-field appearance="outline">
+    <mat-label>Claim ID (optional)</mat-label>
+    <input matInput formControlName="claim_id" data-testid="field-claim-id" placeholder="generated: CLM-######" />
+  </mat-form-field>
+
+  <mat-form-field appearance="outline">
+    <mat-label>Patient ID</mat-label>
+    <input matInput formControlName="patient_id" data-testid="field-patient" list="patients" (change)="patientChosen()" />
+    <datalist id="patients">
+      @for (p of ref()?.patients ?? []; track p.patient_id) {
+        <option [value]="p.patient_id">{{ p.name }} ({{ p.payer_code }})</option>
+      }
+    </datalist>
+  </mat-form-field>
+
+  <mat-form-field appearance="outline">
+    <mat-label>Provider NPI</mat-label>
+    <input matInput formControlName="provider_npi" data-testid="field-provider" list="providers" />
+    <datalist id="providers">
+      @for (p of ref()?.providers ?? []; track p.npi) {
+        <option [value]="p.npi">{{ p.name }}{{ p.active ? '' : ' (inactive)' }}</option>
+      }
+    </datalist>
+  </mat-form-field>
+
+  <mat-form-field appearance="outline">
+    <mat-label>Payer</mat-label>
+    <input matInput formControlName="payer_code" data-testid="field-payer" list="payers" />
+    <datalist id="payers">
+      @for (p of payers(); track p) {
+        <option [value]="p"></option>
+      }
+    </datalist>
+  </mat-form-field>
+
+  <mat-form-field appearance="outline">
+    <mat-label>Service date</mat-label>
+    <input matInput type="date" formControlName="service_date" data-testid="field-service-date" />
+  </mat-form-field>
+
+  <mat-form-field appearance="outline">
+    <mat-label>CPT</mat-label>
+    <input matInput formControlName="cpt_code" data-testid="field-cpt" list="cpts" />
+    <datalist id="cpts">
+      @for (c of cpts(); track c) {
+        <option [value]="c"></option>
+      }
+    </datalist>
+  </mat-form-field>
+
+  <mat-form-field appearance="outline">
+    <mat-label>ICD-10</mat-label>
+    <input matInput formControlName="icd10_code" data-testid="field-icd10" />
+  </mat-form-field>
+
+  <mat-form-field appearance="outline">
+    <mat-label>Units</mat-label>
+    <input matInput type="number" formControlName="units" data-testid="field-units" min="0" max="65535" />
+  </mat-form-field>
+
+  <mat-form-field appearance="outline">
+    <mat-label>Billed ($)</mat-label>
+    <input matInput formControlName="billed" data-testid="field-billed" placeholder="150.00" />
+    @if (billedError()) {
+      <mat-hint class="err" data-testid="field-billed-error">{{ billedError() }}</mat-hint>
+    }
+  </mat-form-field>
+
+  <div class="actions">
+    <button mat-flat-button type="submit" data-testid="submit-claim" [disabled]="sending()">
+      {{ sending() ? 'Sending…' : 'Submit claim' }}
+    </button>
+    @if (form.invalid && form.touched) {
+      <span class="err" data-testid="submit-invalid">Fill in the required fields.</span>
+    }
+  </div>
+</form>
+
+@if (sendError()) {
+  <div class="banner" data-testid="submit-error">{{ sendError() }}</div>
+}

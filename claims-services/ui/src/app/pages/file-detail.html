@@ -1,0 +1,106 @@
+<a routerLink="/files" class="back" data-testid="back-to-files">← Files</a>
+
+@if (detail.value(); as d) {
+  <h1>
+    <span data-testid="file-name">{{ d.file.original_name }}</span>
+    <span data-testid="file-detail-status"><hc-status-chip [status]="d.file.status" /></span>
+  </h1>
+
+  <mat-card class="section" data-testid="file-header">
+    <dl class="fields">
+      <dt>Stored as</dt><dd class="mono" data-testid="file-stored-name">{{ d.file.stored_name }}</dd>
+      <dt>SHA-256</dt><dd class="mono" data-testid="file-sha256">{{ d.file.sha256 }}</dd>
+      <dt>Size</dt><dd>{{ fmt.count(d.file.size_bytes) }} bytes</dd>
+      <dt>ISA13 control number</dt><dd class="mono">{{ d.file.interchange_control ?? '–' }}</dd>
+      <dt>Claims</dt>
+      <dd data-testid="file-counts">
+        {{ d.file.claims_total }} in the file · {{ d.file.claims_sent }} sent · {{ d.file.claims_rejected }} rejected
+      </dd>
+      <dt>Received</dt><dd>{{ fmt.dateTime(d.file.received_utc) }}</dd>
+      <dt>Completed</dt><dd>{{ fmt.dateTime(d.file.completed_utc) }} ({{ fmt.duration(took()) }})</dd>
+    </dl>
+  </mat-card>
+
+  @if (d.file.status === 'PROCESSING') {
+    <p class="note" data-testid="file-processing">
+      The File Ingest service is working on this file (or will try it again on its next poll).
+    </p>
+  }
+
+  @if (d.file.status === 'REJECTED') {
+    <mat-card class="section rejected" data-testid="file-rejection">
+      <h2>File rejected: nothing was sent</h2>
+      <p>
+        @if (d.file.error_code) {
+          <strong data-testid="file-error-code">{{ d.file.error_code }}</strong>
+        }
+        <span data-testid="file-error-detail">{{ d.file.detail }}</span>
+      </p>
+    </mat-card>
+  }
+
+  @if (d.claims.length) {
+    <mat-card class="section" data-testid="file-claims">
+      <h2>Claims in the file</h2>
+      <table class="hc-table">
+        <thead>
+          <tr>
+            <th class="num">#</th>
+            <th>CLM01</th>
+            <th>At the gate</th>
+            <th>Code</th>
+            <th>Why</th>
+            <th class="num">Segment</th>
+            <th>In the pipeline</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (c of d.claims; track c.seq) {
+            <tr [attr.data-testid]="'file-claim-' + c.seq" [attr.data-outcome]="c.outcome">
+              <td class="num">{{ c.seq }}</td>
+              <td class="mono" data-testid="file-claim-id">{{ c.claim_id || '(blank)' }}</td>
+              <td data-testid="file-claim-outcome"><hc-status-chip [status]="c.outcome" /></td>
+              <td data-testid="file-claim-code"><span class="code">{{ c.error_code ?? '' }}</span></td>
+              <td>{{ c.detail ?? '' }}</td>
+              <td class="num">{{ c.segment_no ?? '' }}</td>
+              <td data-testid="file-claim-pipeline">
+                @if (c.pipeline_claim_id && c.claim_status) {
+                  <a [routerLink]="['/claims', c.pipeline_claim_id]" data-testid="file-claim-link">{{
+                    c.pipeline_claim_id
+                  }}</a>
+                  <hc-status-chip [status]="c.claim_status" />
+                  @if (c.reject_code) {
+                    <span class="code">{{ c.reject_code }}</span>
+                  }
+                } @else if (c.outcome === 'SENT') {
+                  <span class="muted">not stored by Intake (yet, or as a resubmission)</span>
+                } @else {
+                  <span class="muted">stopped at the gate</span>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </mat-card>
+  }
+
+  <mat-card class="section" data-testid="file-ack">
+    <h2>Acknowledgment</h2>
+    @if (d.ack) {
+      <p class="muted mono">{{ d.ack_path }}</p>
+      <pre class="ack" data-testid="file-ack-json">{{ d.ack | json }}</pre>
+    } @else {
+      <p class="muted" data-testid="file-ack-none">
+        {{ d.file.status === 'PROCESSING' ? 'Written when the file is done.' : 'The ack file could not be read.' }}
+      </p>
+    }
+  </mat-card>
+} @else if (detail.status() === 404) {
+  <h1>File {{ id() }}</h1>
+  <p data-testid="file-not-found">No file with this ID.</p>
+} @else if (detail.error()) {
+  <div class="banner" data-testid="file-detail-error">{{ detail.error() }}</div>
+} @else {
+  <p>Loading…</p>
+}

@@ -1,0 +1,87 @@
+<h1>Queues</h1>
+
+<div class="controls">
+  <mat-button-toggle-group
+    data-testid="queue-picker"
+    [value]="params().key"
+    (change)="choose($event.value)"
+    aria-label="Queue"
+  >
+    @for (k of keys; track k) {
+      <mat-button-toggle [value]="k" [attr.data-testid]="'queue-pick-' + k">harbor.claims.{{ k }}</mat-button-toggle>
+    }
+  </mat-button-toggle-group>
+
+  <mat-form-field appearance="outline" subscriptSizing="dynamic" class="top">
+    <mat-label>Show top</mat-label>
+    <mat-select data-testid="queue-top" [ngModel]="params().top" (ngModelChange)="setTop($event)">
+      @for (t of tops; track t) {
+        <mat-option [value]="t">{{ t }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+</div>
+
+@if (peek.error()) {
+  <div class="banner" data-testid="queue-error">{{ peek.error() }}</div>
+}
+
+@if (peek.value(); as v) {
+  <p class="summary" data-testid="queue-summary">
+    <code>{{ v.path }}</code>: <strong data-testid="queue-count">{{ v.count }}</strong>
+    message{{ v.count === 1 ? '' : 's' }}, showing the first {{ v.messages.length }} (peek, nothing is removed)
+  </p>
+
+  <mat-accordion multi>
+    @for (m of v.messages; track m.id) {
+      <mat-expansion-panel data-testid="queue-message" [attr.data-label]="m.label">
+        <mat-expansion-panel-header>
+          <mat-panel-title>
+            <span class="label" data-testid="message-label">{{ m.label }}</span>
+          </mat-panel-title>
+          <mat-panel-description>
+            <span>{{ m.type_name ?? 'undecodable' }}</span>
+            <span>{{ m.size }} bytes</span>
+            <span>{{ fmt.dateTime(m.arrived_utc) }}</span>
+            @if (m.body?.['claim_id']) {
+              <span data-testid="message-claim-id">{{ m.body?.['claim_id'] }}</span>
+            }
+          </mat-panel-description>
+        </mat-expansion-panel-header>
+
+        <dl class="meta">
+          <dt>Message ID</dt><dd>{{ m.id }}</dd>
+          <dt>Correlation ID</dt><dd data-testid="message-correlation-id">{{ m.correlation_id || '–' }}</dd>
+          <dt>AppSpecific</dt><dd>{{ m.app_specific }}</dd>
+        </dl>
+
+        @if (m.decode_error) {
+          <p class="decode-error" data-testid="message-decode-error">Could not decode: {{ m.decode_error }}</p>
+        }
+        <div class="decoded">
+          @if (m.header) {
+            <table class="hc-table compact" data-testid="message-header">
+              <caption>Header (section 4.1)</caption>
+              @for (f of fields(m.header); track f[0]) {
+                <tr><th>{{ f[0] }}</th><td>{{ f[1] }}</td></tr>
+              }
+            </table>
+          }
+          @if (m.body) {
+            <table class="hc-table compact" data-testid="message-body">
+              <caption>Body: {{ m.type_name }}</caption>
+              @for (f of fields(m.body); track f[0]) {
+                <tr [attr.data-field]="f[0]"><th>{{ f[0] }}</th><td>{{ f[1] }}</td></tr>
+              }
+            </table>
+          }
+        </div>
+        <pre class="hex" data-testid="message-hex">{{ m.hex }}</pre>
+      </mat-expansion-panel>
+    } @empty {
+      <p class="empty" data-testid="queue-empty">The queue is empty.</p>
+    }
+  </mat-accordion>
+} @else if (peek.loading()) {
+  <p>Loading…</p>
+}

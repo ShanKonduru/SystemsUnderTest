@@ -1,0 +1,10 @@
+:host { display: block; }
+.controls { display: flex; gap: 16px; align-items: center; margin-bottom: 12px; }
+.total { color: var(--im-muted); }
+.banner { background: #fdecea; color: #b71c1c; padding: 8px 12px; border-radius: 6px; }
+.table-wrap { overflow-x: auto; }
+.row { cursor: pointer; }
+.code { font-family: monospace; font-weight: 700; color: #b71c1c; }
+.mono { font-family: monospace; font-size: 12px; }
+.raw-head { font-size: 13px; color: var(--im-muted); margin-bottom: 4px; }
+.empty { text-align: center; color: var(--im-muted); padding: 24px; }

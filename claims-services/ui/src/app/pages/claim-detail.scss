@@ -1,0 +1,22 @@
+:host { display: block; }
+.back { display: inline-block; margin-bottom: 8px; }
+h1 { display: flex; align-items: center; gap: 12px; }
+h2 { margin: 0 0 8px; font-size: 15px; }
+.section { padding: 16px; margin-bottom: 16px; }
+.fields { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }
+.fields dt { color: var(--im-muted); }
+.fields dd { margin: 0; font-variant-numeric: tabular-nums; }
+.rejected { border-left: 6px solid #e65100; p { display: flex; gap: 12px; margin: 0; } }
+.breakdown { border-collapse: collapse; min-width: 320px; }
+.breakdown td { padding: 4px 8px; border-bottom: 1px solid #eee; }
+.breakdown .total td { font-weight: 700; }
+.timeline { list-style: none; padding: 0; margin: 0; }
+.timeline li { display: flex; flex-wrap: wrap; gap: 12px; align-items: baseline; padding: 6px 0 6px 14px; border-left: 3px solid #90a4ae; }
+.timeline .type { font-weight: 700; min-width: 170px; }
+.timeline .svc { color: var(--im-muted); min-width: 90px; }
+.timeline .when { font-variant-numeric: tabular-nums; }
+.timeline .detail { color: var(--im-muted); font-size: 13px; }
+.timeline .ev-adjudicated, .timeline .ev-result_published { border-left-color: #2e7d32; }
+.timeline .ev-rejected { border-left-color: #e65100; }
+.timeline .ev-error, .timeline .ev-retry { border-left-color: #c62828; }
+.banner { background: #fdecea; color: #b71c1c; padding: 8px 12px; border-radius: 6px; }

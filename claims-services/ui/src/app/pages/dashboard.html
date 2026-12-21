@@ -1,0 +1,116 @@
+@if (services.error() || queues.error() || stats.error()) {
+  <div class="banner" data-testid="dashboard-error">
+    {{ services.error() || queues.error() || stats.error() }}
+  </div>
+}
+
+<section data-testid="services">
+  <h2>Services</h2>
+  <div class="tiles">
+    @for (s of services.value() ?? []; track s.key) {
+      <mat-card
+        class="tile"
+        [class]="'tile health-' + health(s)"
+        [attr.data-testid]="'service-tile-' + s.key"
+        [attr.data-health]="health(s)"
+      >
+        <div class="tile-head">
+          <span class="dot" aria-hidden="true"></span>
+          <span class="name">{{ s.name }}</span>
+          <span class="state" [attr.data-testid]="'service-state-' + s.key">{{ s.scm_state }}</span>
+        </div>
+        <div class="tile-body">
+          <span title="Heartbeat age" [attr.data-testid]="'service-heartbeat-' + s.key"
+            >hb {{ fmt.age(s.heartbeat_age_sec) }}</span
+          >
+          @if (s.stale) {
+            <span class="stale" [attr.data-testid]="'service-stale-' + s.key">⚠ stale</span>
+          }
+          <span title="Messages processed" [attr.data-testid]="'service-processed-' + s.key"
+            >✓ {{ fmt.count(s.messages_processed) }}</span
+          >
+          <span title="Messages failed" [attr.data-testid]="'service-failed-' + s.key"
+            >✗ {{ fmt.count(s.messages_failed) }}</span
+          >
+        </div>
+        @if (s.pid) {
+          <div class="tile-foot">PID {{ s.pid }} · up {{ fmt.age(s.uptime_sec) }}</div>
+        }
+      </mat-card>
+    } @empty {
+      @if (services.loading()) {
+        <p>Loading…</p>
+      }
+    }
+  </div>
+</section>
+
+<section data-testid="pipeline">
+  <h2>Pipeline</h2>
+  <div class="pipeline">
+    <ng-template #queue let-key="key">
+      <a
+        class="queue"
+        [class]="'queue level-' + level(key)"
+        [routerLink]="['/queues']"
+        [queryParams]="{ q: key }"
+        [attr.data-testid]="'queue-' + key"
+        [attr.data-level]="level(key)"
+      >
+        <span class="qname">harbor.claims.{{ key }}</span>
+        <span class="depth" [attr.data-testid]="'queue-depth-' + key">{{ depth(key) }}</span>
+      </a>
+    </ng-template>
+
+    <div class="row main">
+      <a class="inbox" routerLink="/files" data-testid="pipeline-files">837 files</a>
+      <span class="arrow">►</span>
+      <span class="stage" [attr.data-testid]="'stage-file_ingest'" [attr.data-health]="stageHealth('file_ingest')">File Ingest</span>
+      <span class="arrow">►</span>
+      <ng-container *ngTemplateOutlet="queue; context: { key: 'intake' }" />
+      <span class="arrow">►</span>
+      <span class="stage" [attr.data-testid]="'stage-intake'" [attr.data-health]="stageHealth('intake')">Intake</span>
+      <span class="arrow">►</span>
+      <ng-container *ngTemplateOutlet="queue; context: { key: 'validate' }" />
+      <span class="arrow">►</span>
+      <span class="stage" [attr.data-testid]="'stage-validator'" [attr.data-health]="stageHealth('validator')">Validator</span>
+      <span class="arrow">►</span>
+      <ng-container *ngTemplateOutlet="queue; context: { key: 'adjudicate' }" />
+      <span class="arrow">►</span>
+      <span class="stage" [attr.data-testid]="'stage-adjudicator'" [attr.data-health]="stageHealth('adjudicator')">Adjudicator</span>
+      <span class="arrow">►</span>
+      <ng-container *ngTemplateOutlet="queue; context: { key: 'result' }" />
+    </div>
+    <div class="row side">
+      <span class="note">Bad messages and failures from every stage ►</span>
+      <ng-container *ngTemplateOutlet="queue; context: { key: 'error' }" />
+    </div>
+  </div>
+</section>
+
+<section data-testid="kpis">
+  <h2>Today</h2>
+  <div class="kpis">
+    <div class="kpi" data-testid="kpi-received"><span class="v" data-testid="kpi-value">{{ fmt.count(todayCounts().received) }}</span><span class="l">Received</span></div>
+    <div class="kpi" data-testid="kpi-validated"><span class="v" data-testid="kpi-value">{{ fmt.count(todayCounts().validated) }}</span><span class="l">Validated</span></div>
+    <div class="kpi" data-testid="kpi-rejected"><span class="v" data-testid="kpi-value">{{ fmt.count(todayCounts().rejected) }}</span><span class="l">Rejected</span></div>
+    <div class="kpi" data-testid="kpi-adjudicated"><span class="v" data-testid="kpi-value">{{ fmt.count(todayCounts().adjudicated) }}</span><span class="l">Adjudicated</span></div>
+    <a class="kpi link" routerLink="/errors" data-testid="kpi-errors"><span class="v" data-testid="kpi-value">{{ fmt.count(errorCount.value()) }}</span><span class="l">Errors (all time)</span></a>
+  </div>
+  @if (filesToday(); as im) {
+    <div class="kpis files" data-testid="kpis-files">
+      <a class="kpi link" routerLink="/files" data-testid="kpi-files-received"><span class="v" data-testid="kpi-value">{{ fmt.count(im.received) }}</span><span class="l">Files received</span></a>
+      <a class="kpi link ok" routerLink="/files" [queryParams]="{ status: 'ACCEPTED' }" data-testid="kpi-files-accepted"><span class="v" data-testid="kpi-value">{{ fmt.count(im.accepted) }}</span><span class="l">Accepted</span></a>
+      <a class="kpi link warn" routerLink="/files" [queryParams]="{ status: 'PARTIAL' }" data-testid="kpi-files-partial"><span class="v" data-testid="kpi-value">{{ fmt.count(im.partial) }}</span><span class="l">Partial</span></a>
+      <a class="kpi link bad" routerLink="/files" [queryParams]="{ status: 'REJECTED' }" data-testid="kpi-files-rejected"><span class="v" data-testid="kpi-value">{{ fmt.count(im.rejected) }}</span><span class="l">Rejected files</span></a>
+    </div>
+  }
+  @if (stats.value(); as st) {
+    <div class="kpis secondary">
+      <div class="kpi" data-testid="kpi-latency-avg"><span class="v" data-testid="kpi-value">{{ fmt.duration(st.latency.avg_ms) }}</span><span class="l">Avg end-to-end</span></div>
+      <div class="kpi" data-testid="kpi-latency-p95"><span class="v" data-testid="kpi-value">{{ fmt.duration(st.latency.p95_ms) }}</span><span class="l">p95</span></div>
+      <div class="kpi" data-testid="kpi-throughput"><span class="v" data-testid="kpi-value">{{ st.throughput.last_5_min.per_minute }}/min</span><span class="l">Throughput (5 min)</span></div>
+      <div class="kpi" data-testid="kpi-reject-rate"><span class="v" data-testid="kpi-value">{{ fmt.percent(st.rejections.rate) }}</span><span class="l">Rejection rate</span></div>
+    </div>
+  }
+</section>

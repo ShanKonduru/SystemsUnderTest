@@ -1,0 +1,86 @@
+<h1>Errors</h1>
+
+<div class="controls">
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Service</mat-label>
+    <mat-select data-testid="errors-filter-service" [ngModel]="params().service" (ngModelChange)="setService($event)">
+      <mat-option value="">Any</mat-option>
+      @for (s of services; track s) {
+        <mat-option [value]="s">{{ s }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+  @if (errors.value(); as p) {
+    <span class="total" data-testid="errors-total">{{ p.total }} error{{ p.total === 1 ? '' : 's' }}</span>
+  }
+</div>
+
+@if (errors.error()) {
+  <div class="banner" data-testid="errors-error">{{ errors.error() }}</div>
+}
+
+<div class="table-wrap">
+  <table class="hc-table" data-testid="errors-table">
+    <thead>
+      <tr>
+        <th></th>
+        <th>Time</th>
+        <th>Service</th>
+        <th>Error code</th>
+        <th>Detail</th>
+        <th>MSMQ message ID</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (e of errors.value()?.items ?? []; track e.id) {
+        <tr
+          class="row"
+          [attr.data-testid]="'error-row-' + e.id"
+          [attr.data-error-code]="e.error_code"
+          (click)="toggle(e.id)"
+        >
+          <td>
+            <button
+              mat-icon-button
+              type="button"
+              data-testid="error-expand"
+              [attr.aria-expanded]="expanded().has(e.id)"
+              [attr.aria-label]="'Show raw message ' + e.id"
+              (click)="$event.stopPropagation(); toggle(e.id)"
+            >
+              {{ expanded().has(e.id) ? '▾' : '▸' }}
+            </button>
+          </td>
+          <td>{{ fmt.dateTime(e.created_utc) }}</td>
+          <td data-testid="error-service">{{ e.service }}</td>
+          <td data-testid="error-code"><span class="code">{{ e.error_code }}</span></td>
+          <td data-testid="error-detail">{{ e.detail }}</td>
+          <td class="mono">{{ e.msmq_message_id ?? '–' }}</td>
+        </tr>
+        @if (expanded().has(e.id)) {
+          <tr class="raw" [attr.data-testid]="'error-raw-' + e.id">
+            <td></td>
+            <td colspan="5">
+              <div class="raw-head">Raw message from {{ e.queue }}: {{ e.raw_size }} bytes</div>
+              <pre class="hex" data-testid="error-hex">{{ e.raw_hex || '(empty)' }}</pre>
+            </td>
+          </tr>
+        }
+      } @empty {
+        <tr>
+          <td colspan="6" class="empty" data-testid="errors-empty">
+            {{ errors.loading() ? 'Loading…' : 'No errors logged.' }}
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+</div>
+
+<mat-paginator
+  [length]="errors.value()?.total ?? 0"
+  [pageIndex]="params().page - 1"
+  [pageSize]="params().size"
+  [pageSizeOptions]="[10, 25, 50, 100]"
+  (page)="onPage($event)"
+/>
