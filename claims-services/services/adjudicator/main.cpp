@@ -53,6 +53,8 @@ int Worker(WorkerContext& ctx) {
 
         HeartbeatWriter heartbeat(*store, ctx.instance_name(), HC_VERSION, config.heartbeat_sec * 1000LL);
         adjudicator::AdjudicatorHandler handler(*store, config.queue_adjudicate, log);
+        handler.SetDefects(config.defects);
+        if (!config.defects.empty()) log.Warn("PLANTED DEFECTS are ON: " + config.defects.ToString());
 
         heartbeat.Start();
         log.Notice("started (pid " + std::to_string(GetCurrentProcessId()) + ", version " HC_VERSION ", input " +

@@ -53,7 +53,8 @@ int Worker(WorkerContext& ctx) {
         output.AddRoute(Route::Error, MsmqQueue::Open(config.queue_error, QueueAccess::Send));
 
         HeartbeatWriter heartbeat(*store, ctx.instance_name(), HC_VERSION, config.heartbeat_sec * 1000LL);
-        validator::RuleSettings rules{config.timely_filing_days, config.max_billed_cents};
+        validator::RuleSettings rules{config.timely_filing_days, config.max_billed_cents, config.defects};
+        if (!config.defects.empty()) log.Warn("PLANTED DEFECTS are ON: " + config.defects.ToString());
         validator::ValidatorHandler handler(*store, config.queue_validate, rules, log);
 
         heartbeat.Start();

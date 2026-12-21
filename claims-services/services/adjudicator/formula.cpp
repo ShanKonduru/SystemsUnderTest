@@ -18,17 +18,22 @@ Breakdown Calculate(const FormulaInput& in) {
     Breakdown b;
     if (in.self_pay) {
         b.allowed = in.billed_amount_cents;
-        b.coinsurance = b.allowed;
+        if (in.defects.Has("self_payer_uses_deductible")) {
+            b.deductible = std::min(in.deductible_remaining_cents, b.allowed);
+        }
+        b.coinsurance = b.allowed - b.deductible;
         b.patient_resp = b.allowed;
         return b;
     }
 
-    b.allowed = std::min(in.billed_amount_cents, in.fee_cents * in.units);
+    const int units = in.defects.Has("units_ignored") ? 1 : in.units;
+    b.allowed = std::min(in.billed_amount_cents, in.fee_cents * units);
     b.copay = std::min(in.copay_cents, b.allowed);
     std::int64_t remaining = b.allowed - b.copay;
     b.deductible = std::min(in.deductible_remaining_cents, remaining);
     remaining -= b.deductible;
-    b.coinsurance = (remaining * in.coinsurance_bps + 5000) / 10000;
+    const std::int64_t half = in.defects.Has("coinsurance_truncates") ? 0 : 5000;
+    b.coinsurance = (remaining * in.coinsurance_bps + half) / 10000;
     b.paid = remaining - b.coinsurance;
     b.patient_resp = b.copay + b.deductible + b.coinsurance;
     return b;

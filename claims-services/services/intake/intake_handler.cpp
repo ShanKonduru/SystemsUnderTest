@@ -122,7 +122,7 @@ Outcome IntakeHandler::Process(const ReceivedMessage& m, IOutput& out) {
     StoreTransaction tx(store_);
     const auto existing = store_.GetClaim(incoming.claim_id);
 
-    if (existing && existing->status != status::kReceived) {
+    if (existing && existing->status != status::kReceived && !defects_.Has("duplicate_submission_forwarded")) {
         store_.AddEvent(existing->claim_id, incoming.correlation_id, kService, event::kDuplicateSubmission,
                         "claim is already " + existing->status + "; not forwarded", now);
         tx.Commit();

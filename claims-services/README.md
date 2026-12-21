@@ -55,3 +55,25 @@ collector) checks `services\coverage-thresholds.json`.
 
 `[test_hooks]` in `config.ini` injects faults (crash after the database or queue commit, failed sends or
 commits, a delay before the commit) for resilience tests. It is off by default and ignored unless enabled.
+
+## Planted defects
+
+Eight deliberate bugs a test platform can switch on to prove its tests catch them, all off by default:
+`CLAIMSVC_DEFECTS=units_ignored,coinsurance_truncates` (environment, wins when set) or `[defects] enabled = ...`
+in `config.ini`. An unknown name stops the service at start (exit code 3) and lists the known ones;
+`hcqtool defects` prints them. A service with defects on logs a warning when it starts.
+
+| Defect | Service | What goes wrong | Caught by |
+|---|---|---|---|
+| `coverage_end_exclusive` | Validator | V003 treats the last day of coverage as outside it: a claim on that day is rejected | `test_a_service_on_the_last_day_of_coverage_is_covered` |
+| `timely_filing_off_by_one` | Validator | V007 rejects a claim exactly `timely_filing_days` old | `test_a_claim_exactly_at_the_filing_limit_is_accepted` |
+| `duplicate_ignores_provider` | Validator | V008 ignores the provider: the same patient, CPT and date from another provider is rejected as a duplicate | `test_the_same_service_from_another_provider_is_not_a_duplicate` |
+| `units_ignored` | Adjudicator | The allowed amount uses one unit's fee, whatever the units | `test_the_allowed_amount_is_the_fee_times_the_units` |
+| `coinsurance_truncates` | Adjudicator | Coinsurance rounds down instead of half-up (a cent off; still balances) | `test_coinsurance_rounds_half_up_to_the_cent` |
+| `deductible_not_applied` | Adjudicator | The deductible used is never taken off the patient's remaining deductible | `test_the_deductible_used_comes_off_the_patients_remaining_deductible` |
+| `self_payer_uses_deductible` | Adjudicator | A SELF claim uses the patient's deductible (and takes it off) | `test_a_self_pay_claim_leaves_the_deductible_alone` |
+| `duplicate_submission_forwarded` | Intake | A resubmitted claim that is already past RECEIVED is forwarded again instead of recorded as `DUPLICATE_SUBMISSION`, so its result is published twice | `test_a_resubmitted_finished_claim_is_not_processed_again` |
+
+`tests\integration\test_business_rules.py` has a test marked `catches(<defect>)` for each one, and
+`python tools\defect_matrix.py` proves the tests pass with no defects and each defect makes its test fail
+(`--full`: each defect against the whole MSMQ integration suite).

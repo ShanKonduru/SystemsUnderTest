@@ -7,6 +7,9 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <utility>
+
+#include "defects.h"
 #include <vector>
 
 #include "claim_messages.h"
@@ -46,6 +49,9 @@ public:
     // input_queue is recorded in error_log.queue.
     IntakeHandler(IClaimStore& store, std::string input_queue, Logger& log, Clock clock = {});
 
+    // Planted defects (defects.h); none by default.
+    void SetDefects(Defects defects) { defects_ = std::move(defects); }
+
     void Handle(const ReceivedMessage& message, IOutput& out) override { Process(message, out); }
 
     // Same as Handle, but tells the caller what happened (for tests and logging).
@@ -58,6 +64,7 @@ private:
     std::string input_queue_;
     Logger& log_;
     Clock clock_;
+    Defects defects_;
 };
 
 }  // namespace hc::intake

@@ -12,6 +12,7 @@ add_executable(hccommon_tests
   test_messages.cpp
   test_util.cpp
   test_config.cpp
+  test_defects.cpp
   test_logger.cpp
   test_sqlite_db.cpp
   test_claim_store.cpp

@@ -1,6 +1,7 @@
 #include "config.h"
 
 #include <charconv>
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 
@@ -117,6 +118,8 @@ Config Config::FromIni(const IniFile& ini) {
     ReadInt<std::int64_t>(ini, "file_ingest", "max_file_bytes", c.ingest_max_file_bytes, 1);
     ReadInt(ini, "file_ingest", "max_claims_per_file", c.ingest_max_claims_per_file, 1);
 
+    if (const auto v = ini.Get("defects", "enabled")) c.SetDefects(*v, "[defects] enabled");
+
     ReadBool(ini, "test_hooks", "enabled", c.test_hooks_enabled);
     ReadBool(ini, "test_hooks", "crash_after_db_commit", c.crash_after_db_commit_setting);
     ReadBool(ini, "test_hooks", "crash_after_queue_commit", c.crash_after_queue_commit_setting);
@@ -145,10 +148,27 @@ Config Config::Load(const std::string& path) {
     if (!in) throw ConfigError("cannot read config file " + path);
     std::ostringstream ss;
     ss << in.rdbuf();
+    Config c;
     try {
-        return Parse(ss.str());
+        c = Parse(ss.str());
     } catch (const ConfigError& e) {
         throw ConfigError(path + ": " + e.what());
+    }
+    char* env = nullptr;
+    std::size_t len = 0;
+    if (_dupenv_s(&env, &len, kDefectsEnvVar) == 0 && env != nullptr) {
+        const std::string value(env);
+        std::free(env);
+        c.SetDefects(value, kDefectsEnvVar);
+    }
+    return c;
+}
+
+void Config::SetDefects(std::string_view list, const char* source) {
+    try {
+        defects = Defects::Parse(list);
+    } catch (const std::invalid_argument& e) {
+        throw ConfigError(std::string(source) + ": " + e.what());
     }
 }
 

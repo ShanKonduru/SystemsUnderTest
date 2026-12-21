@@ -190,6 +190,8 @@ public:
     virtual void MarkError(const std::string& claim_id, std::int64_t now) = 0;
     // Rule V008: another ADJUDICATED claim with the same patient, provider, CPT and date.
     virtual bool HasAdjudicatedDuplicate(const ClaimRecord& claim) = 0;
+    // The same without the provider: only for the planted defect duplicate_ignores_provider.
+    virtual bool HasAdjudicatedDuplicateAnyProvider(const ClaimRecord& claim) { return HasAdjudicatedDuplicate(claim); }
 
     // --- claim_events ---
     virtual void AddEvent(const std::string& claim_id, const std::string& correlation_id,
@@ -282,6 +284,7 @@ public:
     void MarkAdjudicated(const std::string& claim_id, std::int64_t now) override;
     void MarkError(const std::string& claim_id, std::int64_t now) override;
     bool HasAdjudicatedDuplicate(const ClaimRecord& claim) override;
+    bool HasAdjudicatedDuplicateAnyProvider(const ClaimRecord& claim) override;
 
     void AddEvent(const std::string& claim_id, const std::string& correlation_id, const std::string& service,
                   const std::string& event_type, const std::string& detail, std::int64_t now) override;

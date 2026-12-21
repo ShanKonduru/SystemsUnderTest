@@ -38,7 +38,9 @@ Verdict Evaluate(const ClaimRecord& c, IClaimStore& store, const RuleSettings& s
         return Reject("V003", "patient " + c.patient_id + " is covered by " + patient->payer_code + ", not " +
                                   c.payer_code);
     }
-    if (c.service_date < patient->coverage_start || c.service_date > patient->coverage_end) {
+    const bool after_end = settings.defects.Has("coverage_end_exclusive") ? c.service_date >= patient->coverage_end
+                                                                          : c.service_date > patient->coverage_end;
+    if (c.service_date < patient->coverage_start || after_end) {
         return Reject("V003", "service date " + c.service_date + " is outside the coverage of patient " +
                                   c.patient_id + " (" + patient->coverage_start + " to " + patient->coverage_end + ")");
     }
@@ -71,13 +73,17 @@ Verdict Evaluate(const ClaimRecord& c, IClaimStore& store, const RuleSettings& s
         return Reject("V007", "service date " + c.service_date + " is in the future (today is " +
                                   YyyymmddFromEpochDay(today) + ")");
     }
-    if (age_days > settings.timely_filing_days) {
+    const bool too_old = settings.defects.Has("timely_filing_off_by_one") ? age_days >= settings.timely_filing_days
+                                                                          : age_days > settings.timely_filing_days;
+    if (too_old) {
         return Reject("V007", "service date " + c.service_date + " is " + std::to_string(age_days) +
                                   " days old; the filing limit is " + std::to_string(settings.timely_filing_days));
     }
 
     // V008: not a duplicate of a service already paid.
-    if (store.HasAdjudicatedDuplicate(c)) {
+    const bool duplicate = settings.defects.Has("duplicate_ignores_provider") ? store.HasAdjudicatedDuplicateAnyProvider(c)
+                                                                              : store.HasAdjudicatedDuplicate(c);
+    if (duplicate) {
         return Reject("V008", "duplicate service: an ADJUDICATED claim has the same patient, provider, CPT " +
                                   c.cpt_code + " and service date " + c.service_date);
     }

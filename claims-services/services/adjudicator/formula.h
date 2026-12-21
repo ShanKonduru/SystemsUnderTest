@@ -6,6 +6,8 @@
 #include <cstdint>
 #include <string>
 
+#include "defects.h"
+
 namespace hc::adjudicator {
 
 struct FormulaInput {
@@ -16,6 +18,7 @@ struct FormulaInput {
     std::int64_t copay_cents = 0;      // from ClaimValidated
     int coinsurance_bps = 0;           // from ClaimValidated (2000 = 20.00%)
     std::int64_t deductible_remaining_cents = 0;  // patients.deductible_remaining_cents
+    Defects defects;                   // planted defects (defects.h)
 };
 
 struct Breakdown {

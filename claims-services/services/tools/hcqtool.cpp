@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "defects.h"
 #include "messages.h"
 #include "msmq.h"
 #include "util.h"
@@ -30,6 +31,7 @@ int Usage() {
         "  hcqtool delete      <queue>\n"
         "  hcqtool purge       <queue>\n"
         "  hcqtool exists      <queue>\n"
+        "  hcqtool defects                     the planted defects the services know (JSON)\n"
         "Queues are path names, e.g. .\\private$\\harbor.claims.intake\n";
     return 2;
 }
@@ -177,6 +179,16 @@ const char* LabelFor(int type) {
 }
 
 int Run(const std::vector<std::string>& args) {
+    if (args.size() == 1 && args[0] == "defects") {
+        std::cout << "[";
+        bool first = true;
+        for (const auto& d : KnownDefects()) {
+            std::cout << (first ? "" : ",") << "{\"name\":" << Q(d.name) << ",\"service\":" << Q(d.service) << "}";
+            first = false;
+        }
+        std::cout << "]\n";
+        return 0;
+    }
     if (args.size() < 2) return Usage();
     const std::string& cmd = args[0];
     const std::string& queue = args[1];

@@ -8,6 +8,8 @@
 #include <string>
 #include <string_view>
 
+#include "defects.h"
+
 namespace hc {
 
 class ConfigError : public std::runtime_error {
@@ -70,6 +72,9 @@ struct Config {
     std::int64_t ingest_max_file_bytes = 10485760;
     int ingest_max_claims_per_file = 5000;
 
+    // [defects] enabled = a,b - planted defects (defects.h); CLAIMSVC_DEFECTS wins when set
+    Defects defects;
+
     // [test_hooks] - only honoured when enabled = true
     bool test_hooks_enabled = false;
     bool crash_after_db_commit_setting = false;
@@ -94,8 +99,12 @@ struct Config {
     static Config FromIni(const IniFile& ini);
     static Config Parse(std::string_view text) { return FromIni(IniFile::Parse(text)); }
 
-    // Throws ConfigError if the file cannot be read.
+    // Throws ConfigError if the file cannot be read. The CLAIMSVC_DEFECTS environment
+    // variable, when it is set, replaces [defects] enabled.
     static Config Load(const std::string& path);
+
+    // Replaces the defects with the parsed list; throws ConfigError for an unknown name.
+    void SetDefects(std::string_view list, const char* source);
 };
 
 }  // namespace hc

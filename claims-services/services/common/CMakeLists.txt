@@ -2,6 +2,7 @@ add_library(hccommon STATIC
   messages.cpp
   util.cpp
   config.cpp
+  defects.cpp
   logger.cpp
   sqlite_db.cpp
   claim_store.cpp

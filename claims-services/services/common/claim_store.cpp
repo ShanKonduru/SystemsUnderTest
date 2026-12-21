@@ -107,6 +107,14 @@ bool SqliteClaimStore::HasAdjudicatedDuplicate(const ClaimRecord& c) {
     return s.Step();
 }
 
+bool SqliteClaimStore::HasAdjudicatedDuplicateAnyProvider(const ClaimRecord& c) {
+    auto s = db_.Prepare(
+        "SELECT 1 FROM claims WHERE patient_id = ? AND cpt_code = ? AND service_date = ? "
+        "AND status = 'ADJUDICATED' AND claim_id <> ? LIMIT 1");
+    s.BindAll(c.patient_id, c.cpt_code, c.service_date, c.claim_id);
+    return s.Step();
+}
+
 // --- claim_events -----------------------------------------------------------------
 
 void SqliteClaimStore::AddEvent(const std::string& claim_id, const std::string& correlation_id,

@@ -4,6 +4,9 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <utility>
+
+#include "defects.h"
 
 #include "claim_store.h"
 #include "formula.h"
@@ -33,6 +36,9 @@ public:
 
     AdjudicatorHandler(IClaimStore& store, std::string input_queue, Logger& log, Clock clock = {});
 
+    // Planted defects (defects.h); none by default.
+    void SetDefects(Defects defects) { defects_ = std::move(defects); }
+
     void Handle(const ReceivedMessage& message, IOutput& out) override { Process(message, out); }
     Outcome Process(const ReceivedMessage& message, IOutput& out);
 
@@ -45,6 +51,7 @@ private:
     std::string input_queue_;
     Logger& log_;
     Clock clock_;
+    Defects defects_;
 };
 
 }  // namespace hc::adjudicator

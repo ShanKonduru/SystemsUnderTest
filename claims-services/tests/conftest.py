@@ -39,9 +39,18 @@ def mode_of_item(item: pytest.Item) -> str:
     return "whitebox"
 
 
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption("--catching", metavar="DEFECT", help="run only the tests marked catches(DEFECT)")
+
+
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     for item in items:
         item.add_marker(getattr(pytest.mark, mode_of_item(item)))
+    defect = config.getoption("--catching")
+    if defect:
+        keep = [i for i in items if any(defect in m.args for m in i.iter_markers("catches"))]
+        config.hook.pytest_deselected(items=[i for i in items if i not in keep])
+        items[:] = keep
 
 
 def sc_win32_exit_code(sc_query_output: str) -> int | None:

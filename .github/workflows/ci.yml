@@ -744,6 +744,8 @@ jobs:
       - name: white-box tests (schema, seed, scripts, executables, MSMQ interop)
         working-directory: claims-services/tests
         run: ..\.venv\Scripts\python -m pytest -q -m "not devbox"
+      - name: planted defects - each one is caught, none on passes
+        run: .venv\Scripts\python tools\defect_matrix.py
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with:
           node-version: "24"

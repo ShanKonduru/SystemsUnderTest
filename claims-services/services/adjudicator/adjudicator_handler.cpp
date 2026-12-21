@@ -77,6 +77,7 @@ Outcome AdjudicatorHandler::Process(const ReceivedMessage& m, IOutput& out) {
     in.copay_cents = body.copay_cents;
     in.coinsurance_bps = body.coinsurance_bps;
     in.deductible_remaining_cents = patient->deductible_remaining_cents;
+    in.defects = defects_;
     if (!in.self_pay) {
         const auto fee = store_.GetFee(claim->payer_code, claim->cpt_code);
         if (!fee) {
@@ -100,7 +101,9 @@ Outcome AdjudicatorHandler::Process(const ReceivedMessage& m, IOutput& out) {
 
     store_.InsertAdjudication(a);
     store_.MarkAdjudicated(claim_id, now);
-    if (b.deductible > 0) store_.ApplyDeductible(claim->patient_id, b.deductible);
+    if (b.deductible > 0 && !defects_.Has("deductible_not_applied")) {
+        store_.ApplyDeductible(claim->patient_id, b.deductible);
+    }
     store_.AddEvent(claim_id, claim->correlation_id, kService, event::kAdjudicated, Describe(b), now);
     Publish(*claim, a, out, now);
     store_.AddEvent(claim_id, claim->correlation_id, kService, event::kResultPublished, "ADJUDICATED", now);

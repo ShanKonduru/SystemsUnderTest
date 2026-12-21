@@ -8,12 +8,14 @@
 #include <string>
 
 #include "claim_store.h"
+#include "defects.h"
 
 namespace hc::validator {
 
 struct RuleSettings {
     int timely_filing_days = 365;              // [validator] timely_filing_days
     std::int64_t max_billed_cents = 100000000;  // [validator] max_billed_cents ($1,000,000)
+    Defects defects;                            // planted defects (defects.h)
 };
 
 struct Rejection {

@@ -737,11 +737,28 @@ crash_after_queue_commit = false
 fail_sends             =        ; e.g. 1 or 1-3: those MSMQ sends throw, as if MSMQ refused them
 fail_commits           =        ; those message commits fail after the handler's SQLite commit
 delay_before_commit_ms = 0      ; wait between the SQLite and the MSMQ commit of every message
+
+[defects]
+; Planted defects for test platforms. None by default; CLAIMSVC_DEFECTS wins when it is set.
+enabled                =        ; e.g. units_ignored,coinsurance_truncates
 ```
 
 `crash_after_db_commit` (all three services): after the handler's SQLite commit and before the MSMQ commit, the service logs the event and terminates itself with exit code **99**, so MSMQ aborts the transaction and redelivers the message. A test writes a copy of `config.ini` with the hook on and runs a `--console` service on it; the shared `config.ini` is never edited. `crash_after_queue_commit` (ClaimFileIngestSvc only): exit 99 after the MSMQ commit of a file's claims, before its SQLite commit (§6.4.3).
 
 `fail_sends`, `fail_commits`, `delay_before_commit_ms` (the three message-loop services): drive the retry, poison and idempotency paths of a running process without a crash. A failed send or commit aborts the MSMQ transaction exactly like a real failure (the message is redelivered and counted in `message_attempts`); the delay widens the window between the two commits for race tests. A bad value is a configuration error naming the key (exit code 3). Used by `tests/integration/test_ecosystem.py`.
+
+**Planted defects (`[defects]`, `CLAIMSVC_DEFECTS`):** deliberate bugs a test platform switches on to prove its tests catch them. All are off by default. `[defects] enabled = a,b` in `config.ini` or the `CLAIMSVC_DEFECTS` environment variable (comma-separated; the variable, when set, replaces the setting) switches them on; an unknown name is a configuration error (exit code 3) that lists the known ones, and `hcqtool defects` prints them as JSON. A service with defects on logs a warning at start. Each is caught by a test in `tests/integration/test_business_rules.py` marked `catches(<defect>)`; `tools/defect_matrix.py` proves the tests pass with none on and each defect makes its test fail.
+
+| Defect | Service | What goes wrong | Caught by |
+|---|---|---|---|
+| `coverage_end_exclusive` | Validator | V003 treats the last day of coverage as outside it: a claim on that day is rejected | `test_a_service_on_the_last_day_of_coverage_is_covered` |
+| `timely_filing_off_by_one` | Validator | V007 rejects a claim exactly `timely_filing_days` old | `test_a_claim_exactly_at_the_filing_limit_is_accepted` |
+| `duplicate_ignores_provider` | Validator | V008 ignores the provider: the same patient, CPT and date from another provider is rejected as a duplicate | `test_the_same_service_from_another_provider_is_not_a_duplicate` |
+| `units_ignored` | Adjudicator | The allowed amount uses one unit's fee, whatever the units | `test_the_allowed_amount_is_the_fee_times_the_units` |
+| `coinsurance_truncates` | Adjudicator | Coinsurance rounds down instead of half-up (a cent off; still balances) | `test_coinsurance_rounds_half_up_to_the_cent` |
+| `deductible_not_applied` | Adjudicator | The deductible used is never taken off the patient's remaining deductible | `test_the_deductible_used_comes_off_the_patients_remaining_deductible` |
+| `self_payer_uses_deductible` | Adjudicator | A SELF claim uses the patient's deductible (and takes it off) | `test_a_self_pay_claim_leaves_the_deductible_alone` |
+| `duplicate_submission_forwarded` | Intake | A resubmitted claim that is already past RECEIVED is forwarded again instead of recorded as `DUPLICATE_SUBMISSION`, so its result is published twice | `test_a_resubmitted_finished_claim_is_not_processed_again` |
 
 **Windows services:**
 
