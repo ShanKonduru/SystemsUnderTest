@@ -5,4 +5,4 @@ Windows services. The only write is the demo POST /api/claims, which sends a Cla
 to harbor.claims.intake exactly as an external system would.
 """
 
-__version__ = "0.8.0"
+__version__ = "1.0.0"

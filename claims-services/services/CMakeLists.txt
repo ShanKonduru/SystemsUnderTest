@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(HarborClaimServices VERSION 0.6.0 LANGUAGES C CXX)
+project(HarborClaimServices VERSION 1.0.0 LANGUAGES C CXX)
 
 if(NOT WIN32)
   message(FATAL_ERROR "The Harbor services are Windows-only (Win32 SCM + MSMQ).")
