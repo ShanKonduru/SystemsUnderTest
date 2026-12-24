@@ -1,0 +1,12 @@
+{
+  "name": "harbor-claims-notifier",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mails claim notices to policyholders.",
+  "main": "index.js",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "lodash": "4.17.15",
+    "minimist": "1.2.5"
+  }
+}

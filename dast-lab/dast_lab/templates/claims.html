@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Claims{% endblock %}
+{% block content %}
+<section class="card" data-testid="claims-page">
+  <h1>Your claims</h1>
+  <form method="get" action="/claims" class="search" role="search" data-testid="claims-search-form">
+    <label for="q">Search claims</label>
+    <input id="q" name="q" value="{{ q or '' }}" placeholder="Claim number or description" data-testid="claims-search-input">
+    <button type="submit" data-testid="claims-search-submit">Search</button>
+  </form>
+  {% if q is not none %}
+  <p data-testid="claims-search-summary">{{ claims|length }} result(s) for "{{ q|trusted("xss_reflected") }}"</p>
+  {% endif %}
+  <table data-testid="claims-table">
+    <thead><tr><th>Claim</th><th>Description</th><th>Status</th><th>Amount</th><th>Opened</th></tr></thead>
+    <tbody>
+    {% for claim in claims %}
+      <tr data-testid="claim-row" data-claim-id="{{ claim.id }}">
+        <td><a href="/claims/{{ claim.id }}" data-testid="claim-link">{{ claim.number }}</a></td>
+        <td>{{ claim.description }}</td>
+        <td data-testid="claim-row-status">{{ claim.status }}</td>
+        <td>{{ "%.2f"|format(claim.amount) }}</td>
+        <td>{{ claim.opened_on }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" data-testid="claims-empty">No claims found.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

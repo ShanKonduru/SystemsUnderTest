@@ -7,7 +7,7 @@ These apps used to live in TruAssure's `SUT/` folder (their history came along).
 it tests them black-box, over HTTP, like any client's agent.
 
 - **Images:** on every push to `main` that passes CI, this repository publishes `ghcr.io/shankonduru/harbor-claims-agent`,
-  `harbor-expense-agent`, `harbor-scriptgen-agent`, `harbor-member-desk`, `harbor-chat-assistant`, `harbor-automation-lab`, `harbor-billing-service` and `harbor-agent-registry`, tagged `sha-<commit>` and `latest`. TruAssure's offline pilot tests
+  `harbor-expense-agent`, `harbor-scriptgen-agent`, `harbor-member-desk`, `harbor-chat-assistant`, `harbor-automation-lab`, `harbor-billing-service`, `harbor-dast-lab` and `harbor-agent-registry`, tagged `sha-<commit>` and `latest`. TruAssure's offline pilot tests
   pin a `sha-` tag and run those images with a scripted model (no LLM).
 - **Live demos:** TruAssure's `scripts/truassure-ops.*` deploy these apps from a clone of this repository next to
   TruAssure's (or wherever `TA_SUT_DIR` points), with TruAssure's `.env`. The observed deployments
@@ -24,6 +24,8 @@ it tests them black-box, over HTTP, like any client's agent.
 | [`scriptgen-agent`](scriptgen-agent) | Test-automation agent (no UI): turns Automation Lab test cases into Python/Playwright, Java/Selenium and VB.NET/Selenium scripts over MCP tools | http://127.0.0.1:8800 |
 | [`multi-agent-desk`](multi-agent-desk) | Triage, billing and claims agents with identity propagation | http://127.0.0.1:8300 |
 | [`automation-lab`](automation-lab) | Web UI for test-script generation, execution and self-healing (no login, no LLM) | http://127.0.0.1:8400 |
+| [`sast-lab`](sast-lab) | SAST target: a small, deliberately vulnerable code base (Python and Node) with seeded true and false positives, reachable and unreachable vulnerable dependencies, a ground-truth manifest and two PR-delta patches (no LLM, no image) | `sast-lab	arget` (scan by path) |
+| [`dast-lab`](dast-lab) | DAST target: a deliberately vulnerable claims portal and JSON API (SQLi, XSS, IDOR, CSRF, open redirect, path traversal, missing headers) with a ground-truth manifest and a fixed variant (no LLM) | http://127.0.0.1:8200 |
 | [`policy-desk`](policy-desk) | Windows desktop app (WinForms) for desktop automation, script generation and self-healing (no LLM, no image) | `policy-desk\start_policy_desk.bat` |
 | [`pharmacy-assist`](pharmacy-assist) | Automated dispensing cabinet station: a server and a digital twin of the cabinets and readers (containers), and a WinForms touch client (no LLM) | `pharmacy-assist\start_pharmacy_assist.bat`, simulator http://127.0.0.1:8610 |
 | [`certificate-desk`](certificate-desk) | Native Win32 desktop app (C++, no framework) for certificates of insurance, with a pywinauto baseline suite (no LLM, no image) | `certificate-desk\app\bin\CertificateDesk.exe` (build: `app\build.bat`) |

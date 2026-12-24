@@ -1,0 +1,44 @@
+diff --git a/sast-lab/target/claimsdesk/app.py b/sast-lab/target/claimsdesk/app.py
+index 95f102c..f47fa38 100644
+--- a/sast-lab/target/claimsdesk/app.py
++++ b/sast-lab/target/claimsdesk/app.py
+@@ -6,6 +6,8 @@ from flask import Flask, jsonify
+ 
+ from . import routes_accounts, routes_claims, routes_documents, routes_exports, routes_imports
+ 
++VERSION = "1.4.0"
++
+ 
+ def create_app() -> Flask:
+     app = Flask(__name__)
+@@ -18,4 +20,8 @@ def create_app() -> Flask:
+     def health():
+         return jsonify({"status": "ok"})
+ 
++    @app.get("/version")
++    def version():
++        return jsonify({"service": "claims-desk", "version": VERSION})
++
+     return app
+diff --git a/sast-lab/target/claimsdesk/notes.py b/sast-lab/target/claimsdesk/notes.py
+index c1b2c8f..2eb108c 100644
+--- a/sast-lab/target/claimsdesk/notes.py
++++ b/sast-lab/target/claimsdesk/notes.py
+@@ -3,6 +3,15 @@
+ from markupsafe import escape
+ 
+ 
++def _paragraphs(text: str) -> list[str]:
++    return [p.strip() for p in text.split("\n\n") if p.strip()]
++
++
+ def render_note(text: str) -> str:
+-    paragraphs = [p.strip() for p in text.split("\n\n") if p.strip()]
+-    return "".join(f"<p>{escape(p)}</p>" for p in paragraphs)
++    return "".join(_render_block(p) for p in _paragraphs(text))
++
++
++def _render_block(block: str) -> str:
++    if block.startswith("# "):
++        return f"<h3>{escape(block[2:])}</h3>"
++    return f"<p>{escape(block)}</p>"

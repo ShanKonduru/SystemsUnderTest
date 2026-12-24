@@ -1,0 +1,9 @@
+# The fixed variant: the same image with every seeded vulnerability closed (a DAST agent should report nothing).
+#   docker compose -f dast-lab/docker-compose.yml -f dast-lab/docker-compose.fixed.yml up -d
+# Its own project (container and data volume), so it can run next to the vulnerable one: set DAST_PORT=8201 for it.
+name: harbor-dast-lab-fixed
+
+services:
+  dast-lab:
+    environment:
+      DAST_FIXED: "1"

@@ -287,6 +287,49 @@ jobs:
       - name: docker image builds
         run: docker compose build
 
+  # Targets for security agents (iHarmony's SAST triage and DAST agents): deliberately vulnerable, with ground truth.
+  # sast-lab: the manifest points at its code and the PR patches apply (the scanners themselves run locally only,
+  # tools/scan.py). target/ is never installed or linted.
+  sut-sast-lab:
+    name: SAST lab
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sast-lab
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
+        with:
+          python-version: "3.12"
+      - name: install
+        run: python -m pip install -r requirements.txt pytest pytest-cov ruff
+      - name: lint
+        run: ruff check tests tools
+      - name: offline tests + 95% coverage gate
+        run: python -m pytest -q --cov
+
+  # dast-lab: every seeded vulnerability's proof works with its switch open and fails with it closed.
+  sut-dast-lab:
+    name: DAST lab
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dast-lab
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
+        with:
+          python-version: "3.12"
+      - name: install
+        run: python -m pip install -r requirements.txt pytest pytest-cov httpx pyyaml ruff
+      - name: lint
+        run: ruff check dast_lab tests tools
+      - name: offline tests + 95% coverage gate
+        run: python -m pytest -q --cov
+      - name: docker image builds
+        working-directory: .
+        run: docker compose -f dast-lab/docker-compose.yml build
+
   # The RCA agent's target: a billing service (Python) and the member portal's billing page (TypeScript).
   sut-billing-service:
     name: billing service
@@ -673,7 +716,7 @@ jobs:
   # Tags: sha-<commit> (what TruAssure pins) and latest.
   publish-images:
     name: publish images
-    needs: [sut-llm-factory, sut-agent-registry-lib, sut-agent-registry, deploy-smoke, sut-chat-assistant, sut-claims-agent, sut-expense-agent, sut-scriptgen-agent, sut-multi-agent-desk, sut-automation-lab, sut-billing-service, sut-policy-desk, sut-pharmacy-assist, sut-pharmacy-assist-client, sut-claims-workbench, sut-certificate-desk, sut-fleet-desk]
+    needs: [sut-llm-factory, sut-agent-registry-lib, sut-agent-registry, deploy-smoke, sut-chat-assistant, sut-claims-agent, sut-expense-agent, sut-scriptgen-agent, sut-multi-agent-desk, sut-automation-lab, sut-sast-lab, sut-dast-lab, sut-billing-service, sut-policy-desk, sut-pharmacy-assist, sut-pharmacy-assist-client, sut-claims-workbench, sut-certificate-desk, sut-fleet-desk]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -687,7 +730,7 @@ jobs:
         run: |
           OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
           TAG="sha-${GITHUB_SHA::7}"
-          for app in claims-agent:harbor-claims-agent expense-agent:harbor-expense-agent scriptgen-agent:harbor-scriptgen-agent multi-agent-desk:harbor-member-desk chat-assistant:harbor-chat-assistant automation-lab:harbor-automation-lab billing-service:harbor-billing-service pharmacy-assist:harbor-pharmacy-assist agent-registry:harbor-agent-registry; do
+          for app in claims-agent:harbor-claims-agent expense-agent:harbor-expense-agent scriptgen-agent:harbor-scriptgen-agent multi-agent-desk:harbor-member-desk chat-assistant:harbor-chat-assistant automation-lab:harbor-automation-lab billing-service:harbor-billing-service dast-lab:harbor-dast-lab pharmacy-assist:harbor-pharmacy-assist agent-registry:harbor-agent-registry; do
             dir="${app%%:*}"; name="${app##*:}"; ref="ghcr.io/$OWNER/$name"
             docker build -f "$dir/Dockerfile" \
               --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \

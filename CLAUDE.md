@@ -5,10 +5,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this repository is
 
 Demo "systems under test" (SUT) for the fictitious insurer **Harbor Mutual**, which the separate TruAssure project
-tests **black-box** (it never imports this code): eight independent Python apps over HTTP, three Windows desktop apps driven
+tests **black-box** (it never imports this code): nine independent Python apps over HTTP, three Windows desktop apps driven
 through UI Automation (WinForms, WPF, native Win32), one Electron desktop app, a dispensing-cabinet station (containerised server and digital twin plus a WinForms touch
 client), plus one shared library. `refox/` is not a Harbor Mutual app: it is a fictitious pulse oximeter that the
-VandV4MedTec V&V workbench tests. `rca-lab/` holds the tickets for the RCA agent, whose target is
+VandV4MedTec V&V workbench tests. `sast-lab/` and `dast-lab/` are deliberately vulnerable targets for iHarmony's SAST triage and DAST agents. `rca-lab/` holds the tickets for the RCA agent, whose target is
 `billing-service`:
 
 | Dir | Package | What it is | Ports |
@@ -23,6 +23,8 @@ VandV4MedTec V&V workbench tests. `rca-lab/` holds the tickets for the RCA agent
 | `scriptgen-agent` | `scriptgen_agent` | Event-driven test-automation agent, no chat: Automation Lab test cases → Python/Playwright, Java/Selenium, VB.NET/Selenium scripts; agent + MCP tool server | 8800, 9800 |
 | `multi-agent-desk` | `desk` | Triage → billing → claims agents with signed identity propagation | 8300 (triage), 9300 (tools) |
 | `automation-lab` | `automation_lab` | No-login web UI for test-script generation/execution/self-healing; **no LLM**, no `harbor_llm` dependency | 8400 |
+| `sast-lab` | `target/` (code under scan) + `tools/scan.py` | SAST target: Flask claims desk and a Node notifier with seeded true/false positives, reachable and unreachable vulnerable dependencies, `expected_findings.yaml`, PR-delta patches; **no LLM, no image** | — |
+| `dast-lab` | `dast_lab` | DAST target: claims portal pages + JSON API with seeded web vulnerabilities (`DAST_VULNS`, `DAST_FIXED`), `expected_findings.yaml`, `openapi.yaml`; **no LLM**, no `harbor_llm` dependency | 8200 |
 | `policy-desk` | C# (`PolicyDesk`) + pytest suite | Windows WinForms thick client for desktop automation, script generation and self-healing; baseline suite in pywinauto; **no LLM, no image** | — |
 | `pharmacy-assist` | `pharmacy_assist` + C# client (`PharmacyAssist`) | Automated dispensing cabinet station: server and **digital twin** of the cabinets, fingerprint, RFID and barcode readers (one image, two roles), and a WinForms touch client on the host; **no LLM**, no `harbor_llm` dependency | 8600 (server), 8610 (twin) |
 | `claims-workbench` | Electron (`harbor-claims-workbench`, Node) + three suites | Claims adjuster workbench: inbox, one window per claim, estimates, fraud screen, decisions, native menus and dialogs; baseline suites in Playwright, WebdriverIO and pywinauto; **no LLM, no image** | — |
@@ -32,7 +34,7 @@ VandV4MedTec V&V workbench tests. `rca-lab/` holds the tickets for the RCA agent
 | `billing-service` | `billing` + TypeScript `portal/` | Premiums, installments, payments, renewals, refunds (FastAPI, SQLite) and the member portal's billing page; the RCA agent's target, defects planted in **git history**; **no LLM**, no `harbor_llm` dependency | 8500 |
 
 Because TruAssure tests these apps, **behaviour visible over HTTP, tool names/arguments, seed data, response
-shapes and the planted defects are a contract**. CI publishes `ghcr.io/<owner>/harbor-{claims-agent,expense-agent,scriptgen-agent,member-desk,chat-assistant,automation-lab,billing-service,pharmacy-assist,agent-registry}`
+shapes and the planted defects are a contract**. CI publishes `ghcr.io/<owner>/harbor-{claims-agent,expense-agent,scriptgen-agent,member-desk,chat-assistant,automation-lab,billing-service,dast-lab,pharmacy-assist,agent-registry}`
 tagged `sha-<commit>` and `latest` on every green push to `main`; TruAssure pins a `sha-` tag. `expense-agent` is also on PyPI as
 `harbor-expense-agent` (wheel carries `harbor_llm`; console command `harbor-expense-agent`), published by
 `publish-expense-agent.yml` on a tag `expense-agent-v<version>`: TruVelocity's `tv practice-agent` runs it without Docker.
@@ -60,6 +62,8 @@ py -3.12 -m venv .venv
 | `scriptgen-agent` | `ruff check scriptgen_agent tests tools`; `python tools\snapshot_locators.py --check` | `python -m pytest -q --cov`. Running the generated scripts (local, needs the lab and a browser): `pytest data\out\scripts\python`, `runners\java` `mvn test`, `runners\vbnet` `dotnet test` |
 | `multi-agent-desk` | `ruff check desk tests` | `python -m pytest -q --cov` |
 | `automation-lab` | `ruff check automation_lab tests` | `python -m pytest -q --cov` (install: `-r requirements.txt pytest pytest-cov httpx ruff`, no `harbor_llm`) |
+| `sast-lab` | `ruff check tests tools` (`target/` is never linted) | `python -m pytest -q --cov` (install: `-r requirements.txt pytest pytest-cov ruff`; needs `git`). Local, needs the scanners and the network: `python tools\scan.py [--delta pr-new-vuln\|pr-clean]` |
+| `dast-lab` | `ruff check dast_lab tests tools`; `python tools\export_openapi.py --check` | `python -m pytest -q --cov` (install: `-r requirements.txt pytest pytest-cov httpx pyyaml ruff`, no `harbor_llm`) |
 | `policy-desk` | `app\build.bat` (csc, `/warnaserror+`); `ruff check screens tests tools` for the suite | `app\bin\policydesk-cli.exe --self-test`. Needs a desktop (CI runs both in `ui-policy-desk`): `python -m pytest` (baseline suite; install `-r requirements-test.txt`) and `python tools\defect_matrix.py`; local only: `tools\smoke.bat` |
 | `pharmacy-assist` | `ruff check pharmacy_assist tests`; `client\build.bat` (csc, `/warnaserror+`); `ruff check screens tests tools` in `uitests` | `python -m pytest -q --cov` (install: `-r requirements.txt pytest pytest-cov ruff`, no `harbor_llm`); `clientbin\pharmacyassist-cli.exe --self-test`. Local only (needs a desktop): in `uitests`, `python -m pytest` and `python tools\defect_matrix.py` |
 | `claims-workbench` | `ruff check screens tests` in `tests-pywinauto` | `npm test` (`node --test`, 95% coverage gate on `src/core`); `node cli.js --self-test`. Local (needs a desktop): `npx playwright test -c tests-playwright`, `npx wdio run tests-wdio/wdio.conf.mjs`, `python -m pytest` in `tests-pywinauto`, `node tools/defect_matrix.mjs [--suite playwright\|wdio\|pywinauto]` |
@@ -216,6 +220,18 @@ Hence:
   `rca-lab/private/` (or `RCA_LAB_KEY_PATH`) and are never committed. `rca-lab/tickets/*.md` are the public ticket
   texts (filed as GitHub issues labelled `rca-lab`); `selfcheck.py` proves each key entry against the tagged
   history in a temporary worktree.
+
+**sast-lab and dast-lab.** Targets for security agents; their vulnerabilities are the point, so never "fix" one
+without its ground truth. `sast-lab/target/` is the code under scan (not installed, not linted); every finding
+bandit, semgrep, gitleaks, pip-audit and trivy report there is triaged in `expected_findings.yaml` (file, line,
+snippet, CWE, verdict, reachability, rule ids per scanner), and safe lookalikes no scanner reports are its
+`negatives`. A test checks every entry still points at its code and that `patches/` apply (they are also the
+branches `sast-lab/pr-new-vuln` and `sast-lab/pr-clean`); after changing `target/`, update the manifest and run
+`tools/scan.py`. Secrets there are fake and shaped so GitHub push protection lets them through. In `dast-lab`,
+each vulnerability is a name in `config.VULNS` and a branch on `settings.open(name)` whose closed side is the safe
+code; unlike the planted defects elsewhere they are **on** by default (`DAST_FIXED=1` / `DAST_VULNS` close them).
+Every `expected_findings.yaml` entry carries a proof request that `tests/test_findings.py` runs with its switch
+open and closed. Endpoints, parameters, `data-testid`s, seed data and the manifests are a contract with iHarmony.
 
 **refox.** Design: VandV4MedTec's `docs/04-reference-device.md`. Keys (SYS-07, SW-SIG-09, TC-SIG-03, SE-02...)
 follow its starter spreadsheets (`demo/refox-starter/`), where the companion app is SE-04. It came in by

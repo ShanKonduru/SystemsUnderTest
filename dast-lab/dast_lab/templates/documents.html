@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Documents{% endblock %}
+{% block content %}
+<section class="card" data-testid="documents-page">
+  <h1>Your documents</h1>
+  <table data-testid="documents-table">
+    <thead><tr><th>Document</th><th>File</th><th></th></tr></thead>
+    <tbody>
+    {% for doc in documents %}
+      <tr data-testid="document-row" data-document-id="{{ doc.id }}">
+        <td>{{ doc.title }}</td><td>{{ doc.filename }}</td>
+        <td><a href="{{ doc.download_url }}" data-testid="document-download">Download</a></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="3" data-testid="documents-empty">No documents.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

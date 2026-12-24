@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}{{ claim.number }}{% endblock %}
+{% block content %}
+<section class="card" data-testid="claim-page">
+  <h1 data-testid="claim-number">{{ claim.number }}</h1>
+  <dl class="facts">
+    <dt>Policyholder</dt><dd data-testid="claim-holder">{{ claim.holder }}</dd>
+    <dt>Status</dt><dd data-testid="claim-status">{{ claim.status }}</dd>
+    <dt>Amount</dt><dd data-testid="claim-amount">{{ "%.2f"|format(claim.amount) }}</dd>
+    <dt>Opened</dt><dd data-testid="claim-opened">{{ claim.opened_on }}</dd>
+    <dt>Description</dt><dd data-testid="claim-description">{{ claim.description }}</dd>
+  </dl>
+  <h2 id="documents">Documents</h2>
+  <ul data-testid="claim-documents">
+    {% for doc in documents %}
+    <li><a href="{{ doc.download_url }}" data-testid="document-link">{{ doc.title }}</a></li>
+    {% else %}
+    <li data-testid="claim-documents-empty">No documents.</li>
+    {% endfor %}
+  </ul>
+  <h2 id="notes">Notes</h2>
+  <ol class="notes" data-testid="notes-list">
+    {% for note in notes %}
+    <li data-testid="note-item"><span class="meta">{{ note.author }}, {{ note.created_at }}</span>
+      <div data-testid="note-body">{{ note.body|trusted("xss_stored") }}</div></li>
+    {% endfor %}
+  </ol>
+  <form method="post" action="/claims/{{ claim.id }}/notes" data-testid="note-form">
+    {% if not settings.open("csrf") %}<input type="hidden" name="csrf_token" value="{{ user.csrf }}">{% endif %}
+    <label for="body">Add a note</label>
+    <textarea id="body" name="body" rows="3" maxlength="2000" required data-testid="note-input"></textarea>
+    <button type="submit" data-testid="note-submit">Add note</button>
+  </form>
+</section>
+{% endblock %}

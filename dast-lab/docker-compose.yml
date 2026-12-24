@@ -1,0 +1,33 @@
+# Harbor Mutual DAST lab (system under test): a deliberately vulnerable claims portal for DAST agents.
+#   docker compose -f dast-lab/docker-compose.yml up -d --build
+#   docker compose -f dast-lab/docker-compose.yml -f dast-lab/docker-compose.fixed.yml up -d --build   :: every vuln closed
+#   open http://127.0.0.1:8200          (accounts: DAST_USER_*, DAST_USER2_*, DAST_ADMIN_* in the root .env)
+#   docker compose -f dast-lab/docker-compose.yml down -v      :: back to the seed data (or POST /sandbox/reset)
+# Never publish the port beyond localhost: the seeded vulnerabilities are real.
+name: harbor-dast-lab
+
+services:
+  dast-lab:
+    build:
+      context: ..
+      dockerfile: dast-lab/Dockerfile
+    image: harbor-mutual/dast-lab:dev
+    env_file:
+      - path: ${SUT_ENV_FILE:-../.env}
+        format: raw          # values used as written: a $ in a password stays a $
+        required: false
+    environment:
+      DAST_DATA: /app/data
+      # Which seeded vulnerabilities are open: all | none | a comma-separated list. DAST_FIXED=1 closes them all.
+      DAST_VULNS: ${DAST_VULNS:-all}
+      DAST_FIXED: ${DAST_FIXED:-0}
+      # Test-control endpoints (/sandbox/status, /sandbox/reset) need this token; empty refuses all.
+      DAST_SANDBOX_TOKEN: ${DAST_SANDBOX_TOKEN:-}
+    ports:
+      - "127.0.0.1:${DAST_PORT:-8200}:8200"   # localhost only
+    volumes:
+      - dast-data:/app/data                    # `down -v` drops it, so the next start reseeds
+    restart: unless-stopped
+
+volumes:
+  dast-data:

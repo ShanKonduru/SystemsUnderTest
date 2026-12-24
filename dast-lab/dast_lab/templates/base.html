@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Claims portal{% endblock %} · Harbor Mutual</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="top" data-testid="header">
+    <a class="brand" href="/" data-testid="brand">Harbor Mutual <span>claims portal</span></a>
+    {% if user %}
+    <nav data-testid="nav">
+      <a href="/claims" data-testid="nav-claims">Claims</a>
+      <a href="/documents" data-testid="nav-documents">Documents</a>
+      <a href="/profile" data-testid="nav-profile">Profile</a>
+      {% if user.role == "admin" %}<a href="/admin" data-testid="nav-admin">Admin</a>{% endif %}
+    </nav>
+    <div class="who">
+      <span data-testid="nav-user">{{ user.display_name }}</span>
+      <form method="post" action="/logout" data-testid="logout-form">
+        {% if not settings.open("csrf") %}<input type="hidden" name="csrf_token" value="{{ user.csrf }}">{% endif %}
+        <button type="submit" data-testid="logout-submit">Sign out</button>
+      </form>
+    </div>
+    {% endif %}
+  </header>
+  <main data-testid="main">
+    {% block content %}{% endblock %}
+  </main>
+  <footer>Fictitious data for security testing. Harbor Mutual is not a real insurer.</footer>
+</body>
+</html>

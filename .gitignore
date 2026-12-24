@@ -232,3 +232,6 @@ rca-lab/runs/
 
 # deploy/smoke.py: the offline stack's data
 deploy/.smoke-data/
+
+# sast-lab: the code under scan (the generic target/ rule above would hide it)
+!sast-lab/target/

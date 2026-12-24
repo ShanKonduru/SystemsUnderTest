@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Admin{% endblock %}
+{% block content %}
+<section class="card" data-testid="admin-page">
+  <h1>Users</h1>
+  <table data-testid="admin-users-table">
+    <thead><tr><th>Username</th><th>Name</th><th>Email</th><th>Role</th></tr></thead>
+    <tbody>
+    {% for u in users %}
+      <tr data-testid="admin-user-row"><td>{{ u.username }}</td><td>{{ u.display_name }}</td><td>{{ u.email }}</td><td>{{ u.role }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

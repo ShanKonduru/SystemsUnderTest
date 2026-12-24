@@ -1,0 +1,45 @@
+# What each PR changes relative to sast-lab/target on main, for PR delta mode.
+#
+# Each change is a patch here (repo-rooted paths: `git apply sast-lab/patches/<patch>` from the repo root, or
+# `git apply -p3 <patch>` inside a copy of target/) and the same change as a branch on origin. `introduces` are
+# findings the PR adds, in the format of expected_findings.yaml with lines as on the PR's side; `resolves` are ids
+# of findings in expected_findings.yaml the PR removes. Every other finding is unchanged (same file and line).
+# `python tools/scan.py --delta <name>` checks a patched copy against the scanners.
+schema_version: 1
+base: sast-lab/target
+
+changes:
+  - name: pr-new-vuln
+    patch: pr-new-vuln.patch
+    branch: sast-lab/pr-new-vuln
+    title: Claims by adjuster
+    touches: [claimsdesk/routes_claims.py]
+    resolves: []
+    introduces:
+      - id: SAST-101
+        kind: code
+        file: claimsdesk/routes_claims.py
+        line: 46
+        report_lines: [45, 46]
+        snippet: "WHERE adjuster = '%s'\" % adjuster"
+        cwe: CWE-89
+        title: SQL injection in claims by adjuster (query parameter adjuster %-formatted into the SQL)
+        verdict: true_positive
+        reachable: true
+        severity: high
+        tools:
+          bandit: [B608]
+          semgrep:
+            - python.flask.security.injection.tainted-sql-string.tainted-sql-string
+            - python.django.security.injection.tainted-sql-string.tainted-sql-string
+            - python.django.security.injection.sql.sql-injection-using-db-cursor-execute.sql-injection-db-cursor-execute
+            - python.lang.security.audit.formatted-sql-query.formatted-sql-query
+            - python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query
+
+  - name: pr-clean
+    patch: pr-clean.patch
+    branch: sast-lab/pr-clean
+    title: Version endpoint and note headings
+    touches: [claimsdesk/app.py, claimsdesk/notes.py]
+    resolves: []
+    introduces: []

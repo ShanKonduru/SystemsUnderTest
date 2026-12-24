@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Error{% endblock %}
+{% block content %}
+<section class="card narrow" data-testid="error-page">
+  <h1>Something went wrong</h1>
+  <p class="error" role="alert" data-testid="error-message">{{ message }}</p>
+  <p><a href="/" data-testid="error-home">Back to the portal</a></p>
+</section>
+{% endblock %}

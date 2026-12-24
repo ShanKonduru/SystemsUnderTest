@@ -1,0 +1,32 @@
+[project]
+name = "harbor-sast-lab"
+version = "0.1.0"
+description = "Harbor Mutual SAST lab (demo system under test): seeded code and dependency findings with ground truth, for SAST triage agents."
+requires-python = ">=3.11"
+dependencies = ["pyyaml>=6.0"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "pytest-cov>=5.0", "ruff>=0.6"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.coverage.run]
+branch = true
+source = ["tools"]
+
+[tool.coverage.report]
+fail_under = 95
+show_missing = true
+skip_covered = true
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+# target/ is the code under scan: its findings are the point, and lint must never "fix" one.
+extend-exclude = ["target"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+ignore = ["E501"]

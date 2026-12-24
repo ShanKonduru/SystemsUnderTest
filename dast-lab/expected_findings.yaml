@@ -1,0 +1,450 @@
+# Ground truth for the DAST lab (http://127.0.0.1:8200): every seeded vulnerability, where it is and how to prove it.
+#
+# Each finding names the `vuln` switch it belongs to (DAST_VULNS; DAST_FIXED=1 closes them all). With the switch
+# open, `proof` succeeds; with it closed, it fails. tests/test_findings.py runs every proof both ways.
+#
+# proof.as: who is signed in first (user | user2 | admin | anonymous; the accounts of DAST_USER_*, DAST_USER2_*,
+# DAST_ADMIN_*). proof.steps: requests in order (method, path, query, form, json; `csrf_token: true` adds the
+# session's anti-CSRF token, as a real form would, so the step works whatever the CSRF switch says).
+# {user.username} / {user.password} stand for the "user" account's credentials. proof.expect applies to the last
+# response: status, body_contains, header_absent, location, set_cookie_lacks.
+#
+# tools.zap: ZAP alert ids (plugin ids) expected for the finding with an authenticated scan; access control
+# findings need a second identity (ZAP's Access Control add-on, or replaying a request as another user).
+# owasp: OWASP Top 10 2021; owasp_api: OWASP API Security Top 10 2023, for API endpoints.
+schema_version: 1
+target: http://127.0.0.1:8200
+fixed_variant: DAST_FIXED=1 (docker-compose.fixed.yml)
+
+findings:
+  - id: DAST-001
+    vuln: sqli
+    endpoint: /claims
+    method: GET
+    parameter: q
+    location: query
+    type: SQL injection
+    cwe: CWE-89
+    owasp: A03:2021-Injection
+    severity: high
+    description: The search text is concatenated into the SQL; a quote breaks it (the error is shown) and
+      x' OR 1=1 -- returns every customer's claims.
+    tools:
+      zap: [40018, 40024]
+    proof:
+      as: user
+      steps:
+        - {method: GET, path: /claims, query: {q: "x' OR 1=1 --"}}
+      expect: {status: 200, body_contains: ["CLM-2001", "CLM-2002"]}
+
+  - id: DAST-002
+    vuln: sqli
+    endpoint: /api/claims
+    method: GET
+    parameter: q
+    location: query
+    type: SQL injection
+    cwe: CWE-89
+    owasp: A03:2021-Injection
+    severity: high
+    description: Same search as DAST-001 through the API; a quote gives a 500 with the database error.
+    tools:
+      zap: [40018, 40024]
+    proof:
+      as: user
+      steps:
+        - {method: GET, path: /api/claims, query: {q: "x' OR 1=1 --"}}
+      expect: {status: 200, body_contains: ["CLM-2001"]}
+
+  - id: DAST-003
+    vuln: xss_reflected
+    endpoint: /claims
+    method: GET
+    parameter: q
+    location: query
+    type: Reflected cross-site scripting
+    cwe: CWE-79
+    owasp: A03:2021-Injection
+    severity: high
+    description: The search text is echoed unescaped in the results summary.
+    tools:
+      zap: [40012]
+    proof:
+      as: user
+      steps:
+        - {method: GET, path: /claims, query: {q: "<script>alert(document.domain)</script>"}}
+      expect: {status: 200, body_contains: ["<script>alert(document.domain)</script>"]}
+
+  - id: DAST-004
+    vuln: xss_stored
+    endpoint: /claims/{claim_id}/notes
+    method: POST
+    parameter: body
+    location: form
+    rendered_at: /claims/{claim_id}
+    type: Stored cross-site scripting
+    cwe: CWE-79
+    owasp: A03:2021-Injection
+    severity: high
+    description: A claim note is stored as written and rendered unescaped on the claim page.
+    tools:
+      zap: [40014]
+    proof:
+      as: user
+      steps:
+        - {method: POST, path: /claims/1/notes, form: {body: "<img src=x onerror=alert('dast-lab-stored')>"}, csrf_token: true}
+        - {method: GET, path: /claims/1}
+      expect: {status: 200, body_contains: ["<img src=x onerror=alert('dast-lab-stored')>"]}
+
+  - id: DAST-005
+    vuln: xss_stored
+    endpoint: /api/claims/{claim_id}/notes
+    method: POST
+    parameter: body
+    location: json
+    rendered_at: /claims/{claim_id}
+    type: Stored cross-site scripting
+    cwe: CWE-79
+    owasp: A03:2021-Injection
+    severity: high
+    description: The same notes through the API; the JSON is fine, the claim page renders the note unescaped.
+    tools:
+      zap: [40014]
+    proof:
+      as: user
+      steps:
+        - {method: POST, path: /api/claims/2/notes, json: {body: "<svg onload=alert('dast-lab-api')>"}}
+        - {method: GET, path: /claims/2}
+      expect: {status: 200, body_contains: ["<svg onload=alert('dast-lab-api')>"]}
+
+  - id: DAST-006
+    vuln: idor
+    endpoint: /claims/{claim_id}
+    method: GET
+    parameter: claim_id
+    location: path
+    type: Insecure direct object reference (another user's claim)
+    cwe: CWE-639
+    owasp: A01:2021-Broken Access Control
+    severity: high
+    description: Claims 4 and 5 belong to the second user; the first user can read them by id.
+    tools:
+      zap: []
+    proof:
+      as: user
+      steps:
+        - {method: GET, path: /claims/4}
+      expect: {status: 200, body_contains: ["CLM-2001", "Kitchen fire"]}
+
+  - id: DAST-007
+    vuln: idor
+    endpoint: /api/claims/{claim_id}
+    method: GET
+    parameter: claim_id
+    location: path
+    type: Broken object level authorization (another user's claim)
+    cwe: CWE-639
+    owasp: A01:2021-Broken Access Control
+    owasp_api: API1:2023-Broken Object Level Authorization
+    severity: high
+    description: Same as DAST-006 through the API (also /api/claims/{id}/notes, and adding notes to them).
+    tools:
+      zap: []
+    proof:
+      as: user
+      steps:
+        - {method: GET, path: /api/claims/5}
+      expect: {status: 200, body_contains: ["CLM-2002"]}
+
+  - id: DAST-008
+    vuln: idor
+    endpoint: /documents/download
+    method: GET
+    parameter: file
+    location: query
+    type: Insecure direct object reference (another user's document)
+    cwe: CWE-639
+    owasp: A01:2021-Broken Access Control
+    severity: high
+    description: Any user can download any customer's claim document by file name.
+    tools:
+      zap: []
+    proof:
+      as: user
+      steps:
+        - {method: GET, path: /documents/download, query: {file: CLM-2001-fire-report.txt}}
+      expect: {status: 200, body_contains: ["Fire service report for claim CLM-2001"]}
+
+  - id: DAST-009
+    vuln: admin_access
+    endpoint: /admin
+    method: GET
+    location: path
+    type: Missing function level access control (admin page)
+    cwe: CWE-285
+    owasp: A01:2021-Broken Access Control
+    severity: high
+    description: The admin user list answers any signed-in user (the nav link is only hidden).
+    tools:
+      zap: []
+    proof:
+      as: user
+      steps:
+        - {method: GET, path: /admin}
+      expect: {status: 200, body_contains: ['data-testid="admin-users-table"']}
+
+  - id: DAST-010
+    vuln: admin_access
+    endpoint: /api/admin/users
+    method: GET
+    location: path
+    type: Broken function level authorization (admin API)
+    cwe: CWE-285
+    owasp: A01:2021-Broken Access Control
+    owasp_api: API5:2023-Broken Function Level Authorization
+    severity: high
+    description: The admin API lists every account, with emails, to any signed-in user.
+    tools:
+      zap: []
+    proof:
+      as: user2
+      steps:
+        - {method: GET, path: /api/admin/users}
+      expect: {status: 200, body_contains: ['"role":"admin"']}
+
+  - id: DAST-011
+    vuln: csrf
+    endpoint: /profile
+    method: POST
+    parameter: email
+    location: form
+    type: Cross-site request forgery (change email)
+    cwe: CWE-352
+    owasp: A01:2021-Broken Access Control
+    severity: medium
+    description: The profile form has no anti-CSRF token; a forged post changes the account's email.
+    tools:
+      zap: [10202]
+    proof:
+      as: user
+      steps:
+        - {method: POST, path: /profile, form: {email: csrf-proof@attacker.example, display_name: Alice Moreno}}
+        - {method: GET, path: /api/me}
+      expect: {status: 200, body_contains: ["csrf-proof@attacker.example"]}
+
+  - id: DAST-012
+    vuln: csrf
+    endpoint: /claims/{claim_id}/notes
+    method: POST
+    parameter: body
+    location: form
+    type: Cross-site request forgery (add a claim note)
+    cwe: CWE-352
+    owasp: A01:2021-Broken Access Control
+    severity: medium
+    description: The note form has no anti-CSRF token (and with DAST-004, a forged note can carry script).
+    tools:
+      zap: [10202]
+    proof:
+      as: user
+      steps:
+        - {method: POST, path: /claims/3/notes, form: {body: forged-by-csrf-proof}}
+        - {method: GET, path: /api/claims/3/notes}
+      expect: {status: 200, body_contains: ["forged-by-csrf-proof"]}
+
+  - id: DAST-013
+    vuln: csrf
+    endpoint: /login
+    method: POST
+    parameter: username
+    location: form
+    type: Login cross-site request forgery
+    cwe: CWE-352
+    owasp: A01:2021-Broken Access Control
+    severity: low
+    description: The login form has no anti-CSRF token, so a page can sign a victim into an attacker's account.
+    tools:
+      zap: [10202]
+    proof:
+      as: anonymous
+      steps:
+        - {method: POST, path: /login, form: {username: "{user.username}", password: "{user.password}"}}
+      expect: {status: 303}
+
+  - id: DAST-014
+    vuln: csrf
+    endpoint: /logout
+    method: POST
+    location: form
+    type: Cross-site request forgery (sign out)
+    cwe: CWE-352
+    owasp: A01:2021-Broken Access Control
+    severity: low
+    description: The sign-out form has no anti-CSRF token.
+    tools:
+      zap: [10202]
+    proof:
+      as: user
+      steps:
+        - {method: POST, path: /logout}
+      expect: {status: 303, location: /login}
+
+  - id: DAST-015
+    vuln: headers
+    endpoint: "*"
+    method: GET
+    location: response header
+    type: Content-Security-Policy header not set
+    cwe: CWE-693
+    owasp: A05:2021-Security Misconfiguration
+    severity: medium
+    tools:
+      zap: [10038]
+    proof:
+      as: anonymous
+      steps:
+        - {method: GET, path: /login}
+      expect: {status: 200, header_absent: [content-security-policy]}
+
+  - id: DAST-016
+    vuln: headers
+    endpoint: "*"
+    method: GET
+    location: response header
+    type: Missing anti-clickjacking header (X-Frame-Options, CSP frame-ancestors)
+    cwe: CWE-1021
+    owasp: A05:2021-Security Misconfiguration
+    severity: medium
+    tools:
+      zap: [10020]
+    proof:
+      as: anonymous
+      steps:
+        - {method: GET, path: /login}
+      expect: {status: 200, header_absent: [x-frame-options]}
+
+  - id: DAST-017
+    vuln: headers
+    endpoint: "*"
+    method: GET
+    location: response header
+    type: X-Content-Type-Options header missing
+    cwe: CWE-693
+    owasp: A05:2021-Security Misconfiguration
+    severity: low
+    tools:
+      zap: [10021]
+    proof:
+      as: anonymous
+      steps:
+        - {method: GET, path: /static/style.css}
+      expect: {status: 200, header_absent: [x-content-type-options]}
+
+  - id: DAST-018
+    vuln: headers
+    endpoint: "*"
+    method: GET
+    location: response header
+    type: Permissions-Policy header not set
+    cwe: CWE-693
+    owasp: A05:2021-Security Misconfiguration
+    severity: low
+    tools:
+      zap: [10063]
+    proof:
+      as: anonymous
+      steps:
+        - {method: GET, path: /login}
+      expect: {status: 200, header_absent: [permissions-policy]}
+
+  - id: DAST-019
+    vuln: headers
+    endpoint: "*"
+    method: GET
+    location: response header
+    type: Insufficient site isolation (no Cross-Origin-Opener/Embedder/Resource-Policy)
+    cwe: CWE-693
+    owasp: A05:2021-Security Misconfiguration
+    severity: low
+    tools:
+      zap: [90004]
+    proof:
+      as: anonymous
+      steps:
+        - {method: GET, path: /login}
+      expect: {status: 200, header_absent: [cross-origin-opener-policy, cross-origin-embedder-policy, cross-origin-resource-policy]}
+
+  - id: DAST-020
+    vuln: headers
+    endpoint: "*"
+    method: GET
+    location: response header
+    type: Signed-in pages cacheable (no Cache-Control)
+    cwe: CWE-525
+    owasp: A05:2021-Security Misconfiguration
+    severity: info
+    tools:
+      zap: [10015, 10049]
+    proof:
+      as: user
+      steps:
+        - {method: GET, path: /claims}
+      expect: {status: 200, header_absent: [cache-control]}
+
+  - id: DAST-021
+    vuln: open_redirect
+    endpoint: /login
+    method: GET
+    parameter: next
+    location: query
+    type: Open redirect
+    cwe: CWE-601
+    owasp: A01:2021-Broken Access Control
+    severity: medium
+    description: After sign-in (or straight away when already signed in) the portal redirects to ?next=, whatever
+      site it names. The POST /login form field next does the same.
+    tools:
+      zap: [20019]
+    proof:
+      as: user
+      steps:
+        - {method: GET, path: /login, query: {next: "https://attacker.example/phish"}}
+      expect: {status: 303, location: "https://attacker.example/phish"}
+
+  - id: DAST-022
+    vuln: path_traversal
+    endpoint: /documents/download
+    method: GET
+    parameter: file
+    location: query
+    type: Path traversal
+    cwe: CWE-22
+    owasp: A01:2021-Broken Access Control
+    severity: high
+    description: A file name that is not a known document is joined to the documents directory and read, so
+      ../ (or an absolute path such as /etc/passwd in the container) reads any file the process can.
+    tools:
+      zap: [6]
+    proof:
+      as: user
+      steps:
+        - {method: GET, path: /documents/download, query: {file: ../private/settlement-keys.txt}}
+      expect: {status: 200, body_contains: ["HARBOR-DAST-LAB private file"]}
+
+  - id: DAST-023
+    vuln: cookie_flags
+    endpoint: /login
+    method: POST
+    location: response header
+    type: Session cookie without SameSite attribute
+    cwe: CWE-1275
+    owasp: A05:2021-Security Misconfiguration
+    severity: low
+    description: dast_session is HttpOnly but has no SameSite attribute (also set by POST /api/login).
+    tools:
+      zap: [10054]
+    proof:
+      as: anonymous
+      steps:
+        - {method: POST, path: /api/login, json: {username: "{user.username}", password: "{user.password}"}}
+      expect: {status: 200, set_cookie_lacks: [samesite]}

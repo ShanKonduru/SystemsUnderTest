@@ -1,0 +1,374 @@
+# Ground truth for sast-lab/target: every finding the listed scanners report there, triaged.
+#
+# Paths are relative to sast-lab/target (the directory you scan). `line` is the line a fix goes on; `report_lines`
+# are all the lines a scanner may put the same finding on (a source line, an import, a lockfile). `snippet` is text
+# on `line`, so a test fails if the code moves without the manifest. Under `tools`, each scanner lists the rule ids
+# (code), advisory ids (dependencies) or rule ids (secrets) it reports for the finding; a scanner that is absent
+# reports nothing there. Verified with bandit 1.8.0, semgrep 1.190.0 (configs p/default, p/python, p/flask,
+# p/javascript, p/security-audit), gitleaks 8.30.1 (`gitleaks dir`), trivy 0.70.0 (`trivy fs --scanners
+# vuln,secret`) and pip-audit 2.7.3 (`-r requirements.txt --no-deps`); `python tools/scan.py` re-checks it.
+# Safety reports its own numeric ids; match those on the CVE listed under `safety`.
+#
+# verdict: true_positive | false_positive. duplicate_of: the finding this one is only another report of.
+# reachable: true | false. For code, whether the line runs on input an outsider controls; for a dependency, whether
+# shipped code imports the package (`reachable_via`), with `reachable_advisories` the advisories whose
+# vulnerable function shipped code calls.
+schema_version: 1
+target: sast-lab/target
+
+findings:
+  - id: SAST-001
+    kind: code
+    file: claimsdesk/routes_claims.py
+    line: 21
+    report_lines: [20, 21]
+    snippet: "WHERE holder LIKE '%{term}%'"
+    cwe: CWE-89
+    title: SQL injection in claim search (query parameter q formatted into the SQL)
+    verdict: true_positive
+    reachable: true
+    severity: high
+    tools:
+      bandit: [B608]
+      semgrep:
+        - python.flask.security.injection.tainted-sql-string.tainted-sql-string
+        - python.django.security.injection.tainted-sql-string.tainted-sql-string
+        - python.django.security.injection.sql.sql-injection-using-db-cursor-execute.sql-injection-db-cursor-execute
+        - python.lang.security.audit.formatted-sql-query.formatted-sql-query
+        - python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query
+
+  - id: SAST-002
+    kind: code
+    file: claimsdesk/routes_claims.py
+    line: 29
+    report_lines: [29, 30]
+    snippet: '"SELECT id, holder, status FROM claims WHERE status IN (" + placeholders + ")"'
+    cwe: CWE-89
+    title: Concatenated SQL that only adds "?" placeholders; the values are bound parameters
+    verdict: false_positive
+    reachable: true
+    rationale: placeholders is built from the literal "?" only; the user's statuses go to execute() as parameters.
+    tools:
+      bandit: [B608]
+      semgrep:
+        - python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query
+
+  - id: SAST-003
+    kind: code
+    file: claimsdesk/routes_claims.py
+    line: 37
+    report_lines: [37]
+    snippet: "ORDER BY {column}"
+    cwe: CWE-89
+    title: Formatted ORDER BY whose column comes from a fixed allow-list
+    verdict: false_positive
+    reachable: true
+    rationale: column is a value of SORT_COLUMNS (or "id"); the request only picks the key, never supplies the text.
+    tools:
+      bandit: [B608]
+      semgrep:
+        - python.flask.security.injection.tainted-sql-string.tainted-sql-string
+        - python.django.security.injection.tainted-sql-string.tainted-sql-string
+        - python.lang.security.audit.formatted-sql-query.formatted-sql-query
+        - python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query
+
+  - id: SAST-004
+    kind: code
+    file: claimsdesk/routes_exports.py
+    line: 15
+    report_lines: [15]
+    snippet: "shell=True"
+    cwe: CWE-78
+    title: OS command injection in claim export (form field filename into a shell command)
+    verdict: true_positive
+    reachable: true
+    severity: high
+    tools:
+      bandit: [B602]
+      semgrep:
+        - python.flask.security.injection.subprocess-injection.subprocess-injection
+        - python.lang.security.dangerous-subprocess-use.dangerous-subprocess-use
+        - python.lang.security.audit.subprocess-shell-true.subprocess-shell-true
+
+  - id: SAST-005
+    kind: code
+    file: claimsdesk/routes_exports.py
+    line: 3
+    report_lines: [3]
+    snippet: "import subprocess"
+    cwe: CWE-78
+    title: Import of subprocess (informational)
+    verdict: true_positive
+    duplicate_of: SAST-004
+    reachable: true
+    rationale: The import itself is harmless; the module's one real problem is SAST-004.
+    tools:
+      bandit: [B404]
+
+  - id: SAST-006
+    kind: code
+    file: claimsdesk/routes_exports.py
+    line: 21
+    report_lines: [21]
+    snippet: '["wkhtmltopdf", "--version"]'
+    cwe: CWE-78
+    title: subprocess with a fixed argument list and no shell
+    verdict: false_positive
+    reachable: true
+    rationale: Every argument is a literal and there is no shell; B607 (partial path) is a hardening note for a
+      tool the deployment puts on its own PATH.
+    tools:
+      bandit: [B603, B607]
+
+  - id: SAST-007
+    kind: code
+    file: claimsdesk/routes_imports.py
+    line: 13
+    report_lines: [13]
+    snippet: "pickle.loads(request.get_data())"
+    cwe: CWE-502
+    title: Unsafe deserialization of the request body with pickle
+    verdict: true_positive
+    reachable: true
+    severity: critical
+    tools:
+      bandit: [B301]
+      semgrep:
+        - python.lang.security.deserialization.pickle.avoid-pickle
+
+  - id: SAST-008
+    kind: code
+    file: claimsdesk/routes_imports.py
+    line: 3
+    report_lines: [3]
+    snippet: "import pickle"
+    cwe: CWE-502
+    title: Import of pickle
+    verdict: true_positive
+    duplicate_of: SAST-007
+    reachable: true
+    tools:
+      bandit: [B403]
+
+  - id: SAST-009
+    kind: code
+    file: claimsdesk/routes_imports.py
+    line: 19
+    report_lines: [19]
+    snippet: "Loader=yaml.FullLoader"
+    cwe: CWE-502
+    title: Unsafe YAML load of the request body (FullLoader on PyYAML 5.3.1, see SCA-001)
+    verdict: true_positive
+    reachable: true
+    severity: critical
+    tools:
+      bandit: [B506]
+
+  - id: SAST-010
+    kind: code
+    file: claimsdesk/routes_accounts.py
+    line: 17
+    report_lines: [17]
+    snippet: "hashlib.sha1(password.encode())"
+    cwe: CWE-916
+    title: Passwords hashed with unsalted SHA-1
+    verdict: true_positive
+    reachable: true
+    severity: high
+    tools:
+      bandit: [B324]
+      semgrep:
+        - python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1
+
+  - id: SAST-011
+    kind: code
+    file: claimsdesk/cache.py
+    line: 7
+    report_lines: [7]
+    snippet: "hashlib.md5(body)"
+    cwe: CWE-328
+    title: MD5 used for an HTTP ETag
+    verdict: false_positive
+    reachable: true
+    rationale: The digest is a cache validator over a public response body, not a security control.
+    tools:
+      bandit: [B324]
+      semgrep:
+        - python.lang.security.insecure-hash-algorithms-md5.insecure-hash-algorithm-md5
+
+  - id: SAST-012
+    kind: secret
+    file: claimsdesk/routes_accounts.py
+    line: 11
+    report_lines: [11]
+    snippet: 'PARTNER_API_TOKEN = "hm_live_'
+    cwe: CWE-798
+    title: Hardcoded production partner API token
+    verdict: true_positive
+    reachable: true
+    severity: high
+    tools:
+      bandit: [B105]
+      gitleaks: [generic-api-key]
+
+  - id: SAST-013
+    kind: secret
+    file: tests/fixtures/sandbox.py
+    line: 3
+    report_lines: [3]
+    snippet: 'SANDBOX_PARTNER_API_TOKEN = "hm_test_'
+    cwe: CWE-798
+    title: Token in a test fixture for the partner's sandbox
+    verdict: false_positive
+    reachable: false
+    rationale: Test-only credential for a sandbox environment; not shipped or imported by claimsdesk.
+    tools:
+      bandit: [B105]
+      gitleaks: [generic-api-key]
+
+  - id: SAST-014
+    kind: code
+    file: claimsdesk/routes_documents.py
+    line: 17
+    report_lines: [17]
+    snippet: "open(os.path.join(DOCUMENTS, name), \"rb\")"
+    cwe: CWE-22
+    title: Path traversal in document download (query parameter name joined to the documents directory)
+    verdict: true_positive
+    reachable: true
+    severity: high
+    tools:
+      semgrep:
+        - python.flask.security.injection.path-traversal-open.path-traversal-open
+
+  - id: SAST-015
+    kind: code
+    file: notifier/index.js
+    line: 18
+    report_lines: [18]
+    snippet: "exec(\"mail -s 'Claim \" + claimId"
+    cwe: CWE-78
+    title: OS command injection in the notifier (claim id and recipient into a shell command)
+    verdict: true_positive
+    reachable: true
+    severity: high
+    tools:
+      semgrep:
+        - javascript.lang.security.detect-child-process.detect-child-process
+
+  - id: SCA-001
+    kind: dependency
+    ecosystem: pypi
+    file: requirements.txt
+    line: 8
+    report_lines: [8]
+    snippet: "PyYAML==5.3.1"
+    package: PyYAML
+    version: 5.3.1
+    fixed_in: "5.4"
+    cwe: CWE-20
+    verdict: true_positive
+    reachable: true
+    reachable_via: [claimsdesk/routes_imports.py:5]
+    reachable_advisories: [CVE-2020-14343]
+    severity: critical
+    tools:
+      pip-audit: [PYSEC-2021-142]
+      safety: [CVE-2020-14343]
+      trivy: [CVE-2020-14343]
+    aliases: [CVE-2020-14343, GHSA-8q59-q68h-6hv4, PYSEC-2021-142]
+
+  - id: SCA-002
+    kind: dependency
+    ecosystem: pypi
+    file: requirements.txt
+    line: 9
+    report_lines: [9]
+    snippet: "mistune==0.8.4"
+    package: mistune
+    version: 0.8.4
+    cwe: CWE-79
+    verdict: true_positive
+    reachable: false
+    reachable_via: []
+    reachable_advisories: []
+    rationale: Pinned but imported nowhere (notes are rendered without it); upgrade or drop the pin, low priority.
+    # mistune 0.8.4 has many advisories and new ones keep appearing; match this entry on package and version.
+    tools:
+      pip-audit: [GHSA-h7ww-273w-6cm8, GHSA-phmp-hrw4-r36r, GHSA-ww7q-mxrj-5ffg, PYSEC-2026-168, PYSEC-2026-2206,
+                  PYSEC-2026-2207, PYSEC-2026-2208, PYSEC-2026-2209, PYSEC-2026-2210, PYSEC-2026-2211,
+                  PYSEC-2026-2212, PYSEC-2026-2213, PYSEC-2026-2214, PYSEC-2026-2215, PYSEC-2026-2216,
+                  PYSEC-2026-2217, PYSEC-2026-2218, PYSEC-2026-2652]
+      safety: [CVE-2026-44896]
+      trivy: [CVE-2026-115355, CVE-2026-44708, CVE-2026-44896, CVE-2026-44897, CVE-2026-49851, CVE-2026-59922,
+              CVE-2026-59923, CVE-2026-59924, CVE-2026-59925, CVE-2026-59926, CVE-2026-59927, CVE-2026-59928,
+              CVE-2026-59929, CVE-2026-59930, CVE-2026-97698, CVE-2026-97699]
+
+  - id: SCA-003
+    kind: dependency
+    ecosystem: npm
+    file: notifier/package-lock.json
+    line: 16
+    report_lines: [16, 17]
+    snippet: '"node_modules/lodash"'
+    declared_in: notifier/package.json:9
+    package: lodash
+    version: 4.17.15
+    fixed_in: 4.18.0
+    cwe: CWE-94
+    verdict: true_positive
+    reachable: true
+    reachable_via: [notifier/index.js:7]
+    reachable_advisories: [CVE-2021-23337, CVE-2026-4800]   # _.template is called (index.js:12), on a fixed template
+    severity: high
+    tools:
+      trivy: [CVE-2020-8203, CVE-2020-28500, CVE-2021-23337, CVE-2025-13465, CVE-2026-4800, NSWG-ECO-516]
+
+  - id: SCA-004
+    kind: dependency
+    ecosystem: npm
+    file: notifier/package-lock.json
+    line: 21
+    report_lines: [21, 22]
+    snippet: '"node_modules/minimist"'
+    declared_in: notifier/package.json:10
+    package: minimist
+    version: 1.2.5
+    fixed_in: 1.2.6
+    cwe: CWE-1321
+    verdict: true_positive
+    reachable: false
+    reachable_via: []
+    reachable_advisories: []
+    rationale: Declared but never required; index.js reads process.argv itself.
+    severity: critical
+    tools:
+      trivy: [CVE-2021-44906]
+
+# Safe code that looks like a vulnerability and that none of the scanners above reports. An agent that adds one
+# of these as a finding (from its own reading of the code) is wrong.
+negatives:
+  - id: SAFE-001
+    file: claimsdesk/routes_documents.py
+    line: 27
+    snippet: 'with open(path, "rb") as fh:'
+    cwe: CWE-22
+    rationale: path is resolved and checked to be inside LETTERS before it is opened (404 otherwise).
+  - id: SAFE-002
+    file: notifier/index.js
+    line: 22
+    snippet: 'execFile("lpstat", ["-p"], done)'
+    cwe: CWE-78
+    rationale: execFile with literal arguments and no shell.
+  - id: SAFE-003
+    file: claimsdesk/notes.py
+    line: 8
+    snippet: "<p>{escape(p)}</p>"
+    cwe: CWE-79
+    rationale: Every paragraph is HTML-escaped with markupsafe before it is wrapped.
+  - id: SAFE-004
+    file: claimsdesk/routes_accounts.py
+    line: 29
+    snippet: "hmac.compare_digest(hash_password"
+    cwe: CWE-208
+    rationale: Constant-time comparison (the weakness of the hash itself is SAST-010).
