@@ -6,6 +6,8 @@ from flask import Flask, jsonify
 
 from . import routes_accounts, routes_claims, routes_documents, routes_exports, routes_imports
 
+VERSION = "1.4.0"
+
 
 def create_app() -> Flask:
     app = Flask(__name__)
@@ -17,5 +19,9 @@ def create_app() -> Flask:
     @app.get("/health")
     def health():
         return jsonify({"status": "ok"})
+
+    @app.get("/version")
+    def version():
+        return jsonify({"service": "claims-desk", "version": VERSION})
 
     return app
