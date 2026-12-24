@@ -1,0 +1,16 @@
+:host { display: block; }
+.back { display: inline-block; margin-bottom: 8px; }
+h1 { display: flex; align-items: center; gap: 12px; }
+h2 { margin: 0 0 8px; font-size: 15px; }
+.section { padding: 16px; margin-bottom: 16px; overflow-x: auto; }
+.fields { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }
+.fields dt { color: var(--im-muted); }
+.fields dd { margin: 0; font-variant-numeric: tabular-nums; word-break: break-all; }
+.rejected { border-left: 6px solid #e65100; p { display: flex; gap: 12px; margin: 0; } }
+.note { background: #e3f2fd; padding: 8px 12px; border-radius: 6px; }
+.banner { background: #fdecea; color: #b71c1c; padding: 8px 12px; border-radius: 6px; }
+.code { font-family: monospace; font-weight: 600; }
+.mono { font-family: monospace; }
+.muted { color: var(--im-muted); }
+td hc-status-chip { margin: 0 6px; }
+.ack { margin: 0; padding: 12px; background: #f5f7f8; border-radius: 6px; font-size: 12px; overflow-x: auto; }

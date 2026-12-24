@@ -1,0 +1,92 @@
+<a routerLink="/claims" class="back" data-testid="back-to-claims">← Claims</a>
+
+@if (detail.value(); as d) {
+  <h1>
+    <span data-testid="detail-claim-id">{{ d.claim.claim_id }}</span>
+    <span data-testid="detail-status"><hc-status-chip [status]="d.claim.status" /></span>
+  </h1>
+
+  <mat-card class="section" data-testid="detail-header">
+    <dl class="fields">
+      <dt>Correlation ID</dt><dd data-testid="detail-correlation-id">{{ d.claim.correlation_id }}</dd>
+      <dt>Patient</dt><dd data-testid="detail-patient">{{ d.claim.patient_id }}</dd>
+      <dt>Provider NPI</dt><dd>{{ d.claim.provider_npi }}</dd>
+      <dt>Payer / plan</dt><dd>{{ d.claim.payer_code }} / {{ d.claim.plan_code ?? '–' }}</dd>
+      <dt>Service date</dt><dd>{{ fmt.ymd(d.claim.service_date) }}</dd>
+      <dt>CPT / ICD-10</dt><dd>{{ d.claim.cpt_code }} / {{ d.claim.icd10_code }}</dd>
+      <dt>Units</dt><dd>{{ d.claim.units }}</dd>
+      <dt>Billed</dt><dd data-testid="detail-billed">{{ fmt.money(d.claim.billed_amount_cents) }}</dd>
+      <dt>Received</dt><dd>{{ fmt.dateTime(d.claim.received_utc) }}</dd>
+      <dt>Came in</dt>
+      <dd data-testid="detail-source">
+        @if (d.file; as f) {
+          claim {{ f.seq }} of file
+          <a [routerLink]="['/files', f.file_id]" data-testid="detail-source-file">{{ f.original_name }}</a>
+        } @else {
+          sent straight to harbor.claims.intake
+        }
+      </dd>
+      <dt>End-to-end</dt><dd data-testid="detail-latency">{{ fmt.duration(latency(d.claim)) }}</dd>
+    </dl>
+  </mat-card>
+
+  @if (d.claim.status === 'REJECTED') {
+    <mat-card class="section rejected" data-testid="detail-rejection">
+      <h2>Rejected</h2>
+      <p>
+        <strong data-testid="detail-reject-code">{{ d.claim.reject_code }}</strong>
+        <span data-testid="detail-reject-reason">{{ d.claim.reject_reason }}</span>
+      </p>
+    </mat-card>
+  }
+
+  @if (d.adjudication; as a) {
+    <mat-card class="section" data-testid="detail-breakdown">
+      <h2>Adjudication</h2>
+      <table class="breakdown">
+        <tr><td>Billed</td><td class="num" data-testid="amount-billed">{{ fmt.money(d.claim.billed_amount_cents) }}</td></tr>
+        <tr><td>Allowed</td><td class="num" data-testid="amount-allowed">{{ fmt.money(a.allowed_cents) }}</td></tr>
+        <tr><td>Copay</td><td class="num" data-testid="amount-copay">− {{ fmt.money(a.copay_cents) }}</td></tr>
+        <tr><td>Deductible</td><td class="num" data-testid="amount-deductible">− {{ fmt.money(a.deductible_cents) }}</td></tr>
+        <tr><td>Coinsurance</td><td class="num" data-testid="amount-coinsurance">− {{ fmt.money(a.coinsurance_cents) }}</td></tr>
+        <tr class="total"><td>Paid</td><td class="num" data-testid="amount-paid">{{ fmt.money(a.paid_cents) }}</td></tr>
+        <tr class="total"><td>Patient responsibility</td><td class="num" data-testid="amount-patient-resp">{{ fmt.money(a.patient_resp_cents) }}</td></tr>
+      </table>
+    </mat-card>
+  }
+
+  <mat-card class="section" data-testid="detail-timeline">
+    <h2>Timeline</h2>
+    <ol class="timeline">
+      @for (s of steps(); track s.event.id) {
+        <li
+          data-testid="timeline-event"
+          [attr.data-event-type]="s.event.event_type"
+          [class]="'ev-' + s.event.event_type.toLowerCase()"
+        >
+          <span class="type" data-testid="timeline-type">{{ s.event.event_type }}</span>
+          <span class="svc">{{ s.event.service }}</span>
+          <span class="when">
+            @if (s.sincePrevious === null) {
+              {{ fmt.clock(s.event.event_utc) }}
+            } @else {
+              +{{ fmt.duration(s.sincePrevious) }}
+            }
+          </span>
+          @if (s.event.detail) {
+            <span class="detail">{{ s.event.detail }}</span>
+          }
+        </li>
+      } @empty {
+        <li class="empty">No events yet.</li>
+      }
+    </ol>
+  </mat-card>
+} @else if (waiting()) {
+  <h1>{{ id() }}</h1>
+  <p data-testid="detail-waiting">Waiting for {{ id() }} to arrive… (the page refreshes by itself)</p>
+} @else if (detail.error()) {
+  <div class="banner" data-testid="detail-error">{{ detail.error() }}</div>
+} @else {
+  <p>Loading…</p>
+}

@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harbor services on MSMQ</title>
+<meta name="claude:search" content="An architecture diagram of four Windows services (Document Intake, Premium Scheduler, Notification Relay, Service Monitor) and the six private transactional MSMQ queues that connect them. It shows who writes and reads each queue, the replies sent in the same transaction, and how the monitor watches queue backlogs and service health. Also called a message flow map or integration diagram.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#d5dbe0,#16191c);--ink:light-dark(#0b0d0f,#eef1f3);--soft:light-dark(#4a535b,#a7b0b8);--q:light-dark(#ffffff,#23292e);--svc:light-dark(#0b0d0f,#eef1f3);--svcink:light-dark(#ffffff,#0b0d0f);--red:#e8251a;--line:light-dark(#9aa4ad,#3a4248)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2{font-family:"Inter Tight",Inter,sans-serif;line-height:1.05;margin:0 0 12px}
+h1{font-size:clamp(32px,5vw,52px)}
+h2{font-size:clamp(24px,3vw,32px)}
+.lede{max-width:70ch;margin:0;color:var(--soft)}
+figure{margin:0}
+.scroll{overflow-x:auto}
+svg{display:block;width:100%;min-width:900px;height:auto}
+figcaption{margin-top:12px;color:var(--soft);font-size:14px;max-width:80ch}
+.ext{fill:none;stroke:var(--ink);stroke-dasharray:5 4}
+.q{fill:var(--q);stroke:var(--ink);stroke-width:1.5}
+.svc{fill:var(--svc)}
+.t{fill:var(--ink);font:600 13px Inter,sans-serif}
+.qn{fill:var(--ink);font:600 12px Inter,sans-serif}
+.s{fill:var(--soft);font:12px Inter,sans-serif}
+.st{fill:var(--svcink);font:700 16px "Inter Tight",Inter,sans-serif}
+.ss{fill:var(--svcink);font:12px Inter,sans-serif;opacity:.8}
+.rt{fill:var(--red);font:700 12px Inter,sans-serif}
+.lbl{fill:var(--ink);font:500 12px Inter,sans-serif}
+.rl{fill:var(--red);font:600 12px Inter,sans-serif}
+.a{stroke:var(--ink);stroke-width:1.6;fill:none}
+.w{stroke:var(--red);stroke-width:1.6;fill:none;stroke-dasharray:6 4}
+.mk{fill:var(--ink)}.mr{fill:var(--red)}
+.flows{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:28px;margin-top:20px}
+.flow h3{font:700 18px/1.2 "Inter Tight",Inter,sans-serif;margin:0 0 10px;padding-top:10px;border-top:3px solid var(--ink)}
+.flow ol{margin:0;padding-left:20px}.flow li{margin-bottom:6px}
+code{font-size:14px;overflow-wrap:anywhere}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px 40px;margin:16px 0 0;padding:0;list-style:none}
+.rules li{padding:10px 0;border-bottom:1px solid var(--line)}
+.rules b{display:block;font-family:"Inter Tight",Inter,sans-serif}
+.alt{background:var(--q)}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+<h1>Four Windows services, six MSMQ queues</h1>
+<p class="lede">The Harbor Mutual services pass work to each other through private, transactional MSMQ queues on the same machine. Every queue has one reader. Every arrow below is a message, and the red dashed lines are the Service Monitor watching.</p>
+</div></header>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+<figure>
+<div class="scroll">
+<svg viewBox="0 0 1200 700" role="img" aria-label="Claims systems send documents to harbor.documents, which Document Intake reads; it replies on harbor.documents.outcomes. A bank feed sends payments to harbor.billing.payments, read by Premium Scheduler, which writes invoices to harbor.billing.invoices for the ledger and payment reminders to harbor.notifications. Service Monitor sends alerts to harbor.notifications too. Notification Relay reads harbor.notifications, sends e-mail and SMS to customers, and puts failed messages on harbor.notifications.dead for operations. The monitor counts the backlog of the three input queues and checks each service's health over HTTP.">
+<defs>
+<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk" d="M0 0L10 5L0 10z"/></marker>
+<marker id="rr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mr" d="M0 0L10 5L0 10z"/></marker>
+</defs>
+
+<!-- column heads -->
+<text class="s" x="95" y="22" text-anchor="middle">senders</text>
+<text class="s" x="335" y="22" text-anchor="middle">input queues</text>
+<text class="s" x="600" y="22" text-anchor="middle">Windows services</text>
+<text class="s" x="880" y="22" text-anchor="middle">output queues</text>
+<text class="s" x="1105" y="22" text-anchor="middle">readers</text>
+
+<g id="nodes"></g>
+
+<!-- row A: documents -->
+<line class="a" x1="170" y1="90" x2="238" y2="90" marker-end="url(#ar)"/><text class="lbl" x="204" y="82" text-anchor="middle">send</text>
+<line class="a" x1="430" y1="90" x2="488" y2="90" marker-end="url(#ar)"/><text class="lbl" x="459" y="82" text-anchor="middle">take</text>
+<line class="a" x1="710" y1="90" x2="778" y2="90" marker-end="url(#ar)"/><text class="lbl" x="744" y="82" text-anchor="middle">reply</text>
+<line class="a" x1="980" y1="90" x2="1028" y2="90" marker-end="url(#ar)"/><text class="lbl" x="1004" y="82" text-anchor="middle">read</text>
+
+<!-- row B: billing -->
+<line class="a" x1="170" y1="250" x2="238" y2="250" marker-end="url(#ar)"/><text class="lbl" x="204" y="242" text-anchor="middle">pay</text>
+<line class="a" x1="430" y1="250" x2="488" y2="250" marker-end="url(#ar)"/><text class="lbl" x="459" y="242" text-anchor="middle">take</text>
+<line class="a" x1="710" y1="250" x2="778" y2="250" marker-end="url(#ar)"/><text class="lbl" x="744" y="242" text-anchor="middle">invoices</text>
+<line class="a" x1="980" y1="250" x2="1028" y2="250" marker-end="url(#ar)"/><text class="lbl" x="1004" y="242" text-anchor="middle">read</text>
+
+<!-- into notifications: reminders from the scheduler, alerts from the monitor -->
+<path class="a" d="M540 298 L392 400" marker-end="url(#ar)"/><text class="lbl" x="458" y="338" text-anchor="end">reminders</text>
+<path class="a" d="M520 592 L372 460" marker-end="url(#ar)"/><text class="lbl" x="436" y="534" text-anchor="end">alerts</text>
+
+<!-- row C: relay -->
+<line class="a" x1="430" y1="430" x2="488" y2="430" marker-end="url(#ar)"/><text class="lbl" x="459" y="422" text-anchor="middle">take</text>
+<line class="a" x1="710" y1="400" x2="778" y2="400" marker-end="url(#ar)"/><text class="lbl" x="744" y="392" text-anchor="middle">dead</text>
+<line class="a" x1="980" y1="400" x2="1028" y2="400" marker-end="url(#ar)"/><text class="lbl" x="1004" y="392" text-anchor="middle">read</text>
+<path class="a" d="M710 470 L1028 518" marker-end="url(#ar)"/><text class="lbl" x="880" y="482" text-anchor="middle">e-mail, SMS</text>
+
+<!-- monitor: backlog of the input queues -->
+<path class="w" d="M490 640 H215 V108"/>
+<line class="w" x1="215" y1="108" x2="238" y2="108" marker-end="url(#rr)"/>
+<line class="w" x1="215" y1="268" x2="238" y2="268" marker-end="url(#rr)"/>
+<line class="w" x1="215" y1="448" x2="238" y2="448" marker-end="url(#rr)"/>
+<text class="rl" x="232" y="632">counts backlog (msmq: targets)</text>
+<!-- monitor: health over HTTP -->
+<path class="w" d="M710 640 H750 V120"/>
+<line class="w" x1="750" y1="120" x2="712" y2="120" marker-end="url(#rr)"/>
+<line class="w" x1="750" y1="280" x2="712" y2="280" marker-end="url(#rr)"/>
+<line class="w" x1="750" y1="440" x2="712" y2="440" marker-end="url(#rr)"/>
+<text class="rl" x="760" y="632">GET /health, SCM state</text>
+</svg>
+</div>
+<figcaption>Queue names use the default prefix <code>harbor</code> (<code>--msmq</code>). Arrows into a queue are sends, and arrows out of one are transactional receives. A reply drawn next to a take goes out in the same transaction as the take.</figcaption>
+</figure>
+</div></section>
+
+<section class="band alt"><div class="wrap">
+<h2>How a message moves</h2>
+<div class="flows">
+<div class="flow"><h3>A claim document</h3><ol>
+<li>A claims system sends JSON to <code>harbor.documents</code>, with the file name as the label.</li>
+<li>Document Intake (.NET 8) takes it in a transaction, checks it against the open claims and files it.</li>
+<li>In the same transaction it sends the result to <code>harbor.documents.outcomes</code>: accepted, rejected or duplicate, with the original message id as CorrelationId.</li>
+</ol></div>
+<div class="flow"><h3>A payment and a billing run</h3><ol>
+<li>The bank feed sends <code>{invoice_id, amount}</code> to <code>harbor.billing.payments</code>. Premium Scheduler (.NET 8) applies it or refuses it, and records it either way.</li>
+<li>The nightly run sends each new invoice to <code>harbor.billing.invoices</code>, plus one payment reminder per installment to <code>harbor.notifications</code>, all in one transaction.</li>
+</ol></div>
+<div class="flow"><h3>A notification</h3><ol>
+<li>Notification Relay (.NET 10) takes requests from <code>harbor.notifications</code>, which holds the scheduler's reminders and the monitor's alerts.</li>
+<li>It writes the e-mail or SMS. After three refusals from the gateway, the message goes to <code>harbor.notifications.dead</code>.</li>
+</ol></div>
+<div class="flow"><h3>Watching it all</h3><ol>
+<li>Service Monitor (.NET 10) counts the three input queues. 100 or more messages waiting makes a queue degraded, and a queue it can't read is down.</li>
+<li>It also checks each service's <code>/health</code> and its SCM state. After three failures it opens an alert and sends it to <code>harbor.notifications</code>.</li>
+</ol></div>
+</div>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>What every queue has in common</h2>
+<ul class="rules">
+<li><b>Private and transactional</b><code>.\private$\harbor.&lt;name&gt;</code> on the local machine. Each service creates the queues it uses when it starts.</li>
+<li><b>One message, one transaction</b>A message is filed and answered, or it goes back to the front of its queue. It's never half done.</li>
+<li><b>Redeliveries are skipped</b>Each record keeps the MSMQ message id, so a message delivered again after a crash isn't processed twice.</li>
+<li><b>Shared across accounts</b>SYSTEM, Administrators and the queue's creator have full control. Signed-in users can send, peek and receive.</li>
+<li><b>MSMQ starts first</b>Installed services depend on the MSMQ Windows service. Without MSMQ, they still run on their folders and HTTP API.</li>
+<li><b>A reset empties owned queues</b>A reset clears the queues a service owns, but not the relay's input queue, which the scheduler and monitor only write to.</li>
+</ul>
+</div></section>
+
+<script>
+{
+const svgNS='http://www.w3.org/2000/svg';
+const ext=[[20,62,'Claims systems','send documents'],[20,222,'Bank feed','send payments'],
+ [1030,62,'Claims systems','read outcomes'],[1030,222,'Ledger','reads invoices'],[1030,372,'Operations','dead letters'],[1030,490,'Customers','e-mail and SMS']];
+const qs=[[240,62,'harbor.documents','label = file name'],[240,222,'harbor.billing.payments','{invoice_id, amount}'],[240,402,'harbor.notifications','{template, to, data}'],
+ [780,62,'harbor.documents.outcomes','one per document'],[780,222,'harbor.billing.invoices','each invoice once'],[780,372,'harbor.notifications.dead','failed 3 times']];
+const svc=[[42,'Document Intake','.NET 8','port 8721'],[202,'Premium Scheduler','.NET 8','port 8722'],[382,'Notification Relay','.NET 10','port 8723'],[592,'Service Monitor','.NET 10','port 8724']];
+const t=(x,y,c,s,a)=>`<text class="${c}" x="${x}" y="${y}"${a?` text-anchor="${a}"`:''}>${s}</text>`;
+let h='';
+for(const [x,y,n,d] of ext) h+=`<rect class="ext" x="${x}" y="${y}" width="150" height="56" rx="6"/>`+t(x+75,y+24,'t',n,'middle')+t(x+75,y+42,'s',d,'middle');
+for(const [x,y,n,d] of qs){
+ const w=x<500?190:200;
+ h+=`<path class="q" d="M${x+8} ${y} H${x+w-8} A8 28 0 0 1 ${x+w-8} ${y+56} H${x+8} A8 28 0 0 1 ${x+8} ${y} Z"/><ellipse class="q" cx="${x+w-8}" cy="${y+28}" rx="8" ry="28"/>`;
+ h+=t(x+12,y+24,'qn',n)+t(x+12,y+42,'s',d);
+}
+for(const [y,n,r,p] of svc) h+=`<rect class="svc" x="490" y="${y}" width="220" height="96" rx="8"/>`+t(504,y+30,'st',n)+t(504,y+52,'ss','Windows service, '+p)+`<rect x="504" y="${y+64}" width="${r.length*8+14}" height="20" rx="4" fill="var(--red)"/>`+t(511,y+78,'st',r).replace('class="st"','class="st" style="font-size:12px;fill:#fff"');
+document.getElementById('nodes').innerHTML=h;
+}
+</script>
+</body>
+</html>

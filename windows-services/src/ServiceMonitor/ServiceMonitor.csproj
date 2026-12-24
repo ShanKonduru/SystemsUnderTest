@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Harbor Mutual Service Monitor: a Windows service on .NET 10 (windows-services\bin\ServiceMonitor). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AssemblyName>HarborServiceMonitor</AssemblyName>
+    <RootNamespace>HarborMutual.Services.Monitor</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Harbor.ServiceKit\Harbor.ServiceKit.csproj" />
+  </ItemGroup>
+
+</Project>

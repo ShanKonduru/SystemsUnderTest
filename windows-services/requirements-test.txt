@@ -1,0 +1,4 @@
+# The black-box suite (tests\) and its defect matrix. Windows only; no third-party HTTP client.
+pytest>=8
+pywin32>=306          # the suite's own MSMQ client (COM): tests\msmq.py
+ruff

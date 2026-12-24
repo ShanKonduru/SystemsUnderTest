@@ -1,0 +1,36 @@
+# C++ / CMake
+services/build/
+dist/
+# Volume of the container (docker-compose.yml): database, config, logs, edi folders
+.data/
+*.obj
+*.pdb
+*.ilk
+*.exe
+*.lib
+*.exp
+CMakeUserPresets.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+test-output/
+.pytest-tmp/
+
+# Node / Angular
+ui/node_modules/
+ui/.angular/
+ui/coverage/
+
+# Runtime data
+*.db
+*.db-wal
+*.db-shm
+logs/
+*.log

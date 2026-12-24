@@ -1,0 +1,27 @@
+# The Harbor system in one Windows container (DESIGN.md section 15.5).
+# Needs Docker Desktop in Windows-containers mode and the payload from scripts\Build-Dist.ps1.
+#
+#   powershell -ExecutionPolicy Bypass -File scripts\Build-Dist.ps1
+#   docker compose up -d --build
+#   UI and API: http://localhost:8740   (HC_UI_PORT=8741 docker compose up ... to use another host port,
+#                                       e.g. when a UI started with Start-UI.ps1 holds 8740)
+#   docker compose logs -f              service log lines, prefixed with the service name
+#   docker compose down                 stops the services gracefully; data stays in .\.data
+name: harbor-claims          # project name (otherwise the folder name names the network and volumes)
+services:
+  claims:
+    image: harbor/claims-services:dev
+    build:
+      context: .
+      dockerfile: container/Dockerfile
+    container_name: harbor-claims
+    hostname: harbor-claims
+    isolation: hyperv            # Windows 11 hosts; 'process' only on a Windows Server host with the same build
+    ports:
+      - "${HC_UI_PORT:-8740}:8000"   # UI + API
+    volumes:
+      - ./.data:C:/ProgramData/HarborClaims   # claims.db, config.ini, logs, edi folders
+    stop_grace_period: 30s
+networks:
+  default:
+    driver: nat

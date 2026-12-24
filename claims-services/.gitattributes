@@ -1,0 +1,10 @@
+*.ps1  text eol=crlf
+*.cmd  text eol=crlf
+*.bat  text eol=crlf
+*.sh   text eol=lf
+
+# Vendored third-party code: keep byte-identical to the verified download
+services/third_party/** -text
+
+# Demo input files: keep byte-identical (one has CRLF, the 837s do not)
+input-files/** -text

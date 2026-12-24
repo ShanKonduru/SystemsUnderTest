@@ -712,11 +712,98 @@ jobs:
       - name: defect matrix (every planted defect is caught)
         run: .venv\Scripts\python tools\defect_matrix.py
 
+  # Windows services: two on .NET 8, two on .NET 10, talking over MSMQ queues. Runners are Administrator, so the
+  # suite also installs each service under the Service Control Manager (tests\test_windows_service.py). MSMQ is
+  # installed first, and HARBOR_REQUIRE_MSMQ turns a missing MSMQ into a failure instead of skipped queue tests.
+  sut-windows-services:
+    name: windows services (.NET 8 and 10, MSMQ)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      HARBOR_REQUIRE_MSMQ: "1"
+    defaults:
+      run:
+        shell: cmd
+        working-directory: windows-services
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73  # v6.1.0
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - name: Message Queuing (MSMQ)
+        shell: powershell
+        run: tools\msmq.ps1 -Install
+      - name: build the services (warnings are errors)
+        run: build.bat
+      - name: self-tests
+        run: |
+          for %%s in (DocumentIntake PremiumScheduler NotificationRelay ServiceMonitor) do bin\%%s\Harbor%%s.exe --self-test || exit /b 1
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
+        with:
+          python-version: "3.12"
+      - name: the suite environment
+        run: |
+          python -m venv .venv || exit /b 1
+          .venv\Scripts\python -m pip install -r requirements-test.txt || exit /b 1
+          .venv\Scripts\ruff check tests tools
+      - name: suite, with the services installed under the SCM
+        run: .venv\Scripts\python -m pytest -q --no-build
+      - name: defect matrix (every planted defect is caught)
+        run: .venv\Scripts\python tools\defect_matrix.py
+  sut-claims-services:
+    name: claims services (C++ services, MSMQ, API, UI)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: cmd
+        working-directory: claims-services
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - name: Message Queuing (MSMQ)
+        shell: powershell
+        run: ..\windows-services\tools\msmq.ps1 -Install
+      - name: build the services and run ctest (warnings are errors)
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\Build-Services.ps1 -Test
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
+        with:
+          python-version: "3.12"
+      - name: install the API and the test requirements
+        run: |
+          python -m venv .venv || exit /b 1
+          .venv\Scripts\python -m pip install -e "api[dev]" -r tests\requirements.txt
+      - name: monitoring API - lint, type-check, tests + 95% coverage gate
+        working-directory: claims-services/api
+        run: |
+          ..\.venv\Scripts\python -m ruff check claimsapi tests || exit /b 1
+          ..\.venv\Scripts\python -m mypy || exit /b 1
+          ..\.venv\Scripts\python -m pytest -q --cov
+      - name: queues and database for the white-box tests
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\Setup-Msmq.ps1 || exit /b 1
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\Setup-Db.ps1
+      - name: white-box tests (schema, seed, scripts, executables, MSMQ interop)
+        working-directory: claims-services/tests
+        run: ..\.venv\Scripts\python -m pytest -q -m "not devbox"
+      - name: planted defects - each one is caught, none on passes
+        run: .venv\Scripts\python tools\defect_matrix.py
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: "24"
+      - name: UI - unit tests in headless Chrome and the production build
+        working-directory: claims-services/ui
+        run: |
+          call npm ci || exit /b 1
+          call npm run test:ci || exit /b 1
+          call npm run build
+
   # After every app's tests pass on main: publish the images TruAssure's pilot tests run (black-box, over HTTP).
   # Tags: sha-<commit> (what TruAssure pins) and latest.
   publish-images:
     name: publish images
-    needs: [sut-llm-factory, sut-agent-registry-lib, sut-agent-registry, deploy-smoke, sut-chat-assistant, sut-claims-agent, sut-expense-agent, sut-scriptgen-agent, sut-multi-agent-desk, sut-automation-lab, sut-sast-lab, sut-dast-lab, sut-billing-service, sut-policy-desk, sut-pharmacy-assist, sut-pharmacy-assist-client, sut-claims-workbench, sut-certificate-desk, sut-fleet-desk]
+    needs: [sut-llm-factory, sut-agent-registry-lib, sut-agent-registry, deploy-smoke, sut-chat-assistant, sut-claims-agent, sut-expense-agent, sut-scriptgen-agent, sut-multi-agent-desk, sut-automation-lab, sut-sast-lab, sut-dast-lab, sut-billing-service, sut-policy-desk, sut-pharmacy-assist, sut-pharmacy-assist-client, sut-claims-workbench, sut-certificate-desk, sut-fleet-desk, sut-windows-services]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

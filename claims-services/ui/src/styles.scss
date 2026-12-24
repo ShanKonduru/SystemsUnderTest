@@ -1,0 +1,46 @@
+// Angular Material 3 theme. No web fonts: the UI must work offline and in the
+// Windows container (section 15), so it uses the system font stack.
+@use '@angular/material' as mat;
+
+html {
+  @include mat.theme((
+    color: (
+      primary: mat.$azure-palette,
+      tertiary: mat.$blue-palette,
+    ),
+    typography: (plain-family: '"Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+                 brand-family: '"Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif'),
+    density: -1,
+  ));
+  --im-muted: #5f6b73;
+  --im-surface: #ffffff;
+}
+
+html, body { height: 100%; }
+
+body {
+  color-scheme: light;
+  background-color: #f4f6f8;
+  color: var(--mat-sys-on-surface);
+  font: var(--mat-sys-body-medium);
+  margin: 0;
+}
+
+h1 { font: var(--mat-sys-headline-small); margin: 8px 0 16px; }
+
+a { color: var(--mat-sys-primary); }
+
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.hc-table { border-collapse: collapse; width: 100%; background: var(--im-surface); font-size: 13px; }
+.hc-table th, .hc-table td { padding: 6px 10px; border-bottom: 1px solid #e3e7ea; text-align: left; vertical-align: top; }
+.hc-table th { font-weight: 600; color: var(--im-muted); white-space: nowrap; }
+.hc-table td.num, .hc-table th.num { text-align: right; }
+.hc-table.compact { width: auto; }
+.hc-table.compact th, .hc-table.compact td { padding: 2px 8px; font-family: Consolas, monospace; font-size: 12px; }
+
+.hex {
+  font-family: Consolas, "Courier New", monospace; font-size: 12px; background: #263238; color: #e0f2f1;
+  padding: 8px 12px; border-radius: 6px; white-space: pre-wrap; word-break: break-all; margin: 0;
+}
+.hc-group-label { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--im-muted); margin: 10px 4px 4px; }

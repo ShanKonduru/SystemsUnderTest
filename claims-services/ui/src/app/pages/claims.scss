@@ -1,0 +1,6 @@
+:host { display: block; }
+.filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 12px; }
+.filters .search { min-width: 300px; flex: 1; }
+.banner { background: #fdecea; color: #b71c1c; padding: 8px 12px; border-radius: 6px; margin-bottom: 8px; }
+.table-wrap { overflow-x: auto; }
+.empty { text-align: center; color: var(--im-muted); padding: 24px; }
