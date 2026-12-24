@@ -1,0 +1,2 @@
+# LF everywhere: the PR patches must apply to a checkout on any OS, and manifest lines must not shift.
+* text=auto eol=lf
