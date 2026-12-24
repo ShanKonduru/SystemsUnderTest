@@ -38,3 +38,10 @@ def list_claims():
     response = jsonify(rows)
     response.headers["ETag"] = etag(response.get_data())
     return response
+
+
+@bp.get("/claims/by-adjuster")
+def by_adjuster():
+    adjuster = request.args.get("adjuster", "")
+    rows = connect().execute("SELECT id, holder, status FROM claims WHERE adjuster = '%s'" % adjuster).fetchall()
+    return jsonify(rows)
