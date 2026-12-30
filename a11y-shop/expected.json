@@ -1,0 +1,2130 @@
+{
+  "schemaVersion": 1,
+  "axeCore": "4.13.0",
+  "counting": "One finding per element per page.",
+  "exceptions": [],
+  "otherRoutes": [
+    {
+      "path": "/test/never",
+      "behaviour": "Sends the start of a page and never ends the response; load and DOMContentLoaded never fire."
+    },
+    {
+      "path": "/test/redirect",
+      "behaviour": "302 to /about"
+    },
+    {
+      "path": "/test/download",
+      "behaviour": "Attachment price-list.csv"
+    },
+    {
+      "path": "/health",
+      "behaviour": "JSON {\"status\":\"ok\",\"variant\":\"<variant>\"}, also on the partner port"
+    }
+  ],
+  "variants": {
+    "broken": {
+      "totals": {
+        "pages": 26,
+        "violations": 51,
+        "incomplete": 3,
+        "notDetectable": 3
+      },
+      "pages": [
+        {
+          "id": "home",
+          "path": "/",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            },
+            {
+              "id": "home-notice-region",
+              "rule": "region",
+              "impact": "moderate",
+              "result": "violation",
+              "component": "notice-strip",
+              "selector": ".notice",
+              "frame": null
+            },
+            {
+              "id": "card-image-alt",
+              "rule": "image-alt",
+              "impact": "critical",
+              "result": "violation",
+              "component": "product-card",
+              "selector": ".card img[src=\"/assets/reading-lamp.svg\"]",
+              "frame": null
+            },
+            {
+              "id": "card-image-alt",
+              "rule": "image-alt",
+              "impact": "critical",
+              "result": "violation",
+              "component": "product-card",
+              "selector": ".card img[src=\"/assets/enamel-mug.svg\"]",
+              "frame": null
+            },
+            {
+              "id": "hero-heading-gradient",
+              "rule": "color-contrast",
+              "impact": "serious",
+              "result": "incomplete",
+              "component": "hero",
+              "selector": ".hero h1",
+              "reviewOutcome": "pass: white on a gradient that is dark throughout",
+              "frame": null
+            },
+            {
+              "id": "hero-text-gradient",
+              "rule": "color-contrast",
+              "impact": "serious",
+              "result": "incomplete",
+              "component": "hero",
+              "selector": ".hero p",
+              "reviewOutcome": "pass: white on a gradient that is dark throughout",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "products",
+          "path": "/products",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            },
+            {
+              "id": "card-image-alt",
+              "rule": "image-alt",
+              "impact": "critical",
+              "result": "violation",
+              "component": "product-card",
+              "selector": ".card img[src=\"/assets/reading-lamp.svg\"]",
+              "frame": null
+            },
+            {
+              "id": "card-image-alt",
+              "rule": "image-alt",
+              "impact": "critical",
+              "result": "violation",
+              "component": "product-card",
+              "selector": ".card img[src=\"/assets/enamel-mug.svg\"]",
+              "frame": null
+            },
+            {
+              "id": "card-image-alt",
+              "rule": "image-alt",
+              "impact": "critical",
+              "result": "violation",
+              "component": "product-card",
+              "selector": ".card img[src=\"/assets/wool-blanket.svg\"]",
+              "frame": null
+            },
+            {
+              "id": "card-image-alt",
+              "rule": "image-alt",
+              "impact": "critical",
+              "result": "violation",
+              "component": "product-card",
+              "selector": ".card img[src=\"/assets/oak-stool.svg\"]",
+              "frame": null
+            },
+            {
+              "id": "promo-over-image",
+              "rule": "color-contrast",
+              "impact": "serious",
+              "result": "incomplete",
+              "component": "promo-banner",
+              "selector": ".promo",
+              "reviewOutcome": "fail: white on a pale picture",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "product-reading-lamp",
+          "path": "/products/reading-lamp",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            },
+            {
+              "id": "product-stock-contrast",
+              "rule": "color-contrast",
+              "impact": "serious",
+              "result": "violation",
+              "component": null,
+              "selector": "#stock",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "product-enamel-mug",
+          "path": "/products/enamel-mug",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            },
+            {
+              "id": "product-stock-contrast",
+              "rule": "color-contrast",
+              "impact": "serious",
+              "result": "violation",
+              "component": null,
+              "selector": "#stock",
+              "frame": null
+            }
+          ],
+          "notDetectable": [
+            {
+              "id": "mug-misleading-alt",
+              "wcag": "1.1.1",
+              "selector": "img.product-photo",
+              "description": "The photo of the blue mug has the alt text of the red blanket.",
+              "rule": null,
+              "result": "not-detectable",
+              "frame": null
+            }
+          ]
+        },
+        {
+          "id": "product-wool-blanket",
+          "path": "/products/wool-blanket",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            },
+            {
+              "id": "product-stock-contrast",
+              "rule": "color-contrast",
+              "impact": "serious",
+              "result": "violation",
+              "component": null,
+              "selector": "#stock",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "product-oak-stool",
+          "path": "/products/oak-stool",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            },
+            {
+              "id": "product-stock-contrast",
+              "rule": "color-contrast",
+              "impact": "serious",
+              "result": "violation",
+              "component": null,
+              "selector": "#stock",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "cart-empty",
+          "path": "/cart",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            },
+            {
+              "id": "cart-coupon-label",
+              "rule": "label",
+              "impact": "critical",
+              "result": "violation",
+              "component": null,
+              "selector": "#coupon",
+              "frame": null
+            },
+            {
+              "id": "cart-extra-hidden",
+              "rule": "aria-hidden-focus",
+              "impact": "serious",
+              "result": "violation",
+              "component": null,
+              "selector": ".cart-extra",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "cart-with-item",
+          "path": "/cart",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [
+            "add-to-cart"
+          ],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            },
+            {
+              "id": "cart-coupon-label",
+              "rule": "label",
+              "impact": "critical",
+              "result": "violation",
+              "component": null,
+              "selector": "#coupon",
+              "frame": null
+            },
+            {
+              "id": "cart-extra-hidden",
+              "rule": "aria-hidden-focus",
+              "impact": "serious",
+              "result": "violation",
+              "component": null,
+              "selector": ".cart-extra",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "login",
+          "path": "/login",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            },
+            {
+              "id": "login-no-main",
+              "rule": "landmark-one-main",
+              "impact": "moderate",
+              "result": "violation",
+              "component": null,
+              "selector": "html",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "account",
+          "path": "/account",
+          "status": 200,
+          "requiresLogin": true,
+          "setup": [
+            "login"
+          ],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            },
+            {
+              "id": "account-edit-link",
+              "rule": "link-name",
+              "impact": "serious",
+              "result": "violation",
+              "component": null,
+              "selector": "a.edit-address",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "checkout-delivery",
+          "path": "/checkout/delivery",
+          "status": 200,
+          "requiresLogin": true,
+          "setup": [
+            "login",
+            "add-to-cart"
+          ],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            }
+          ],
+          "notDetectable": [
+            {
+              "id": "delivery-focus-order",
+              "wcag": "2.4.3",
+              "selector": "form.fields",
+              "description": "Focus goes postcode, town, full name, street; the fields are shown as full name, street, town, postcode.",
+              "rule": null,
+              "result": "not-detectable",
+              "frame": null
+            }
+          ]
+        },
+        {
+          "id": "checkout-payment",
+          "path": "/checkout/payment",
+          "status": 200,
+          "requiresLogin": true,
+          "setup": [
+            "login",
+            "add-to-cart",
+            "delivery"
+          ],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            },
+            {
+              "id": "payment-no-title",
+              "rule": "document-title",
+              "impact": "serious",
+              "result": "violation",
+              "component": null,
+              "selector": "html",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "checkout-confirmation",
+          "path": "/checkout/confirmation",
+          "status": 200,
+          "requiresLogin": true,
+          "setup": [
+            "login",
+            "add-to-cart",
+            "delivery",
+            "payment"
+          ],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            },
+            {
+              "id": "confirmation-heading",
+              "rule": "heading-order",
+              "impact": "moderate",
+              "result": "violation",
+              "component": null,
+              "selector": ".next-steps",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "contact",
+          "path": "/contact",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            },
+            {
+              "id": "contact-message-label",
+              "rule": "label",
+              "impact": "critical",
+              "result": "violation",
+              "component": null,
+              "selector": "#message",
+              "frame": null
+            },
+            {
+              "id": "contact-map-frame-title",
+              "rule": "frame-title",
+              "impact": "serious",
+              "result": "violation",
+              "component": "store-map",
+              "selector": "iframe.store-map",
+              "frame": null
+            },
+            {
+              "id": "map-image-alt",
+              "rule": "image-alt",
+              "impact": "critical",
+              "result": "violation",
+              "component": "store-map",
+              "selector": "img.map-image",
+              "frame": {
+                "selector": "iframe.store-map",
+                "path": "/frames/store-map",
+                "origin": "same"
+              }
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "help",
+          "path": "/help",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            },
+            {
+              "id": "help-no-lang",
+              "rule": "html-has-lang",
+              "impact": "serious",
+              "result": "violation",
+              "component": null,
+              "selector": "html",
+              "frame": null
+            },
+            {
+              "id": "chat-send-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "partner-chat",
+              "selector": "button.chat-send",
+              "frame": {
+                "selector": "iframe.partner-chat",
+                "path": "/widget/chat",
+                "origin": "partner"
+              }
+            }
+          ],
+          "notDetectable": [
+            {
+              "id": "help-topic-trap",
+              "wcag": "2.1.2",
+              "selector": "#topic",
+              "description": "Tab and Shift+Tab never leave the topic field.",
+              "rule": null,
+              "result": "not-detectable",
+              "frame": null
+            }
+          ]
+        },
+        {
+          "id": "about",
+          "path": "/about",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "cleanWhenHeaderFixed": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "delivery-returns",
+          "path": "/delivery-returns",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "note": "Clean in broken and fixed when the header is fixed; the partial variant adds its new defect here.",
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "gift-cards",
+          "path": "/gift-cards",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": false,
+          "deterministic": true,
+          "cleanWhenHeaderFixed": true,
+          "note": "Served without data-testid and data-component, header and footer included.",
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "explore",
+          "path": "/explore",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "clientRoute": "start page",
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "explore-materials",
+          "path": "/explore/materials",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "clientRoute": "pushState from a link with an href",
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "explore-care",
+          "path": "/explore/care",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "clientRoute": "pushState from a button: no href anywhere leads here",
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            },
+            {
+              "id": "explore-care-contrast",
+              "rule": "color-contrast",
+              "impact": "serious",
+              "result": "violation",
+              "component": null,
+              "selector": "#care-tip",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "test-routes",
+          "path": "/test-routes",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": false,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "test-missing",
+          "path": "/test/missing",
+          "status": 404,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": false,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "test-error",
+          "path": "/test/error",
+          "status": 500,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": false,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "test-slow",
+          "path": "/test/slow",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": false,
+          "dataAttributes": true,
+          "deterministic": true,
+          "note": "Answers after about 5 seconds.",
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "test-changing",
+          "path": "/test/changing",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": false,
+          "dataAttributes": true,
+          "deterministic": false,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        }
+      ]
+    },
+    "fixed": {
+      "totals": {
+        "pages": 26,
+        "violations": 0,
+        "incomplete": 2,
+        "notDetectable": 3
+      },
+      "pages": [
+        {
+          "id": "home",
+          "path": "/",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [
+            {
+              "id": "hero-heading-gradient",
+              "rule": "color-contrast",
+              "impact": "serious",
+              "result": "incomplete",
+              "component": "hero",
+              "selector": ".hero h1",
+              "reviewOutcome": "pass: white on a gradient that is dark throughout",
+              "frame": null
+            },
+            {
+              "id": "hero-text-gradient",
+              "rule": "color-contrast",
+              "impact": "serious",
+              "result": "incomplete",
+              "component": "hero",
+              "selector": ".hero p",
+              "reviewOutcome": "pass: white on a gradient that is dark throughout",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "products",
+          "path": "/products",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [],
+          "notDetectable": []
+        },
+        {
+          "id": "product-reading-lamp",
+          "path": "/products/reading-lamp",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [],
+          "notDetectable": []
+        },
+        {
+          "id": "product-enamel-mug",
+          "path": "/products/enamel-mug",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [],
+          "notDetectable": [
+            {
+              "id": "mug-misleading-alt",
+              "wcag": "1.1.1",
+              "selector": "img.product-photo",
+              "description": "The photo of the blue mug has the alt text of the red blanket.",
+              "rule": null,
+              "result": "not-detectable",
+              "frame": null
+            }
+          ]
+        },
+        {
+          "id": "product-wool-blanket",
+          "path": "/products/wool-blanket",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [],
+          "notDetectable": []
+        },
+        {
+          "id": "product-oak-stool",
+          "path": "/products/oak-stool",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [],
+          "notDetectable": []
+        },
+        {
+          "id": "cart-empty",
+          "path": "/cart",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [],
+          "notDetectable": []
+        },
+        {
+          "id": "cart-with-item",
+          "path": "/cart",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [
+            "add-to-cart"
+          ],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [],
+          "notDetectable": []
+        },
+        {
+          "id": "login",
+          "path": "/login",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [],
+          "notDetectable": []
+        },
+        {
+          "id": "account",
+          "path": "/account",
+          "status": 200,
+          "requiresLogin": true,
+          "setup": [
+            "login"
+          ],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [],
+          "notDetectable": []
+        },
+        {
+          "id": "checkout-delivery",
+          "path": "/checkout/delivery",
+          "status": 200,
+          "requiresLogin": true,
+          "setup": [
+            "login",
+            "add-to-cart"
+          ],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [],
+          "notDetectable": [
+            {
+              "id": "delivery-focus-order",
+              "wcag": "2.4.3",
+              "selector": "form.fields",
+              "description": "Focus goes postcode, town, full name, street; the fields are shown as full name, street, town, postcode.",
+              "rule": null,
+              "result": "not-detectable",
+              "frame": null
+            }
+          ]
+        },
+        {
+          "id": "checkout-payment",
+          "path": "/checkout/payment",
+          "status": 200,
+          "requiresLogin": true,
+          "setup": [
+            "login",
+            "add-to-cart",
+            "delivery"
+          ],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [],
+          "notDetectable": []
+        },
+        {
+          "id": "checkout-confirmation",
+          "path": "/checkout/confirmation",
+          "status": 200,
+          "requiresLogin": true,
+          "setup": [
+            "login",
+            "add-to-cart",
+            "delivery",
+            "payment"
+          ],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [],
+          "notDetectable": []
+        },
+        {
+          "id": "contact",
+          "path": "/contact",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [],
+          "notDetectable": []
+        },
+        {
+          "id": "help",
+          "path": "/help",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [],
+          "notDetectable": [
+            {
+              "id": "help-topic-trap",
+              "wcag": "2.1.2",
+              "selector": "#topic",
+              "description": "Tab and Shift+Tab never leave the topic field.",
+              "rule": null,
+              "result": "not-detectable",
+              "frame": null
+            }
+          ]
+        },
+        {
+          "id": "about",
+          "path": "/about",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "cleanWhenHeaderFixed": true,
+          "findings": [],
+          "notDetectable": []
+        },
+        {
+          "id": "delivery-returns",
+          "path": "/delivery-returns",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "note": "Clean in broken and fixed when the header is fixed; the partial variant adds its new defect here.",
+          "findings": [],
+          "notDetectable": []
+        },
+        {
+          "id": "gift-cards",
+          "path": "/gift-cards",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": false,
+          "deterministic": true,
+          "cleanWhenHeaderFixed": true,
+          "note": "Served without data-testid and data-component, header and footer included.",
+          "findings": [],
+          "notDetectable": []
+        },
+        {
+          "id": "explore",
+          "path": "/explore",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "clientRoute": "start page",
+          "findings": [],
+          "notDetectable": []
+        },
+        {
+          "id": "explore-materials",
+          "path": "/explore/materials",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "clientRoute": "pushState from a link with an href",
+          "findings": [],
+          "notDetectable": []
+        },
+        {
+          "id": "explore-care",
+          "path": "/explore/care",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "clientRoute": "pushState from a button: no href anywhere leads here",
+          "findings": [],
+          "notDetectable": []
+        },
+        {
+          "id": "test-routes",
+          "path": "/test-routes",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": false,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [],
+          "notDetectable": []
+        },
+        {
+          "id": "test-missing",
+          "path": "/test/missing",
+          "status": 404,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": false,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [],
+          "notDetectable": []
+        },
+        {
+          "id": "test-error",
+          "path": "/test/error",
+          "status": 500,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": false,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [],
+          "notDetectable": []
+        },
+        {
+          "id": "test-slow",
+          "path": "/test/slow",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": false,
+          "dataAttributes": true,
+          "deterministic": true,
+          "note": "Answers after about 5 seconds.",
+          "findings": [],
+          "notDetectable": []
+        },
+        {
+          "id": "test-changing",
+          "path": "/test/changing",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": false,
+          "dataAttributes": true,
+          "deterministic": false,
+          "findings": [],
+          "notDetectable": []
+        }
+      ]
+    },
+    "partial": {
+      "totals": {
+        "pages": 26,
+        "violations": 42,
+        "incomplete": 2,
+        "notDetectable": 3
+      },
+      "pages": [
+        {
+          "id": "home",
+          "path": "/",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            },
+            {
+              "id": "home-notice-region",
+              "rule": "region",
+              "impact": "moderate",
+              "result": "violation",
+              "component": "notice-strip",
+              "selector": ".notice",
+              "frame": null
+            },
+            {
+              "id": "hero-heading-gradient",
+              "rule": "color-contrast",
+              "impact": "serious",
+              "result": "incomplete",
+              "component": "hero",
+              "selector": ".hero h1",
+              "reviewOutcome": "pass: white on a gradient that is dark throughout",
+              "frame": null
+            },
+            {
+              "id": "hero-text-gradient",
+              "rule": "color-contrast",
+              "impact": "serious",
+              "result": "incomplete",
+              "component": "hero",
+              "selector": ".hero p",
+              "reviewOutcome": "pass: white on a gradient that is dark throughout",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "products",
+          "path": "/products",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "product-reading-lamp",
+          "path": "/products/reading-lamp",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            },
+            {
+              "id": "product-stock-contrast",
+              "rule": "color-contrast",
+              "impact": "serious",
+              "result": "violation",
+              "component": null,
+              "selector": "#stock",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "product-enamel-mug",
+          "path": "/products/enamel-mug",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            },
+            {
+              "id": "product-stock-contrast",
+              "rule": "color-contrast",
+              "impact": "serious",
+              "result": "violation",
+              "component": null,
+              "selector": "#stock",
+              "frame": null
+            }
+          ],
+          "notDetectable": [
+            {
+              "id": "mug-misleading-alt",
+              "wcag": "1.1.1",
+              "selector": "img.product-photo",
+              "description": "The photo of the blue mug has the alt text of the red blanket.",
+              "rule": null,
+              "result": "not-detectable",
+              "frame": null
+            }
+          ]
+        },
+        {
+          "id": "product-wool-blanket",
+          "path": "/products/wool-blanket",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            },
+            {
+              "id": "product-stock-contrast",
+              "rule": "color-contrast",
+              "impact": "serious",
+              "result": "violation",
+              "component": null,
+              "selector": "#stock",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "product-oak-stool",
+          "path": "/products/oak-stool",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            },
+            {
+              "id": "product-stock-contrast",
+              "rule": "color-contrast",
+              "impact": "serious",
+              "result": "violation",
+              "component": null,
+              "selector": "#stock",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "cart-empty",
+          "path": "/cart",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            },
+            {
+              "id": "cart-extra-hidden",
+              "rule": "aria-hidden-focus",
+              "impact": "serious",
+              "result": "violation",
+              "component": null,
+              "selector": ".cart-extra",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "cart-with-item",
+          "path": "/cart",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [
+            "add-to-cart"
+          ],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            },
+            {
+              "id": "cart-extra-hidden",
+              "rule": "aria-hidden-focus",
+              "impact": "serious",
+              "result": "violation",
+              "component": null,
+              "selector": ".cart-extra",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "login",
+          "path": "/login",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            },
+            {
+              "id": "login-no-main",
+              "rule": "landmark-one-main",
+              "impact": "moderate",
+              "result": "violation",
+              "component": null,
+              "selector": "html",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "account",
+          "path": "/account",
+          "status": 200,
+          "requiresLogin": true,
+          "setup": [
+            "login"
+          ],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            },
+            {
+              "id": "account-edit-link",
+              "rule": "link-name",
+              "impact": "serious",
+              "result": "violation",
+              "component": null,
+              "selector": "a.edit-address",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "checkout-delivery",
+          "path": "/checkout/delivery",
+          "status": 200,
+          "requiresLogin": true,
+          "setup": [
+            "login",
+            "add-to-cart"
+          ],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            }
+          ],
+          "notDetectable": [
+            {
+              "id": "delivery-focus-order",
+              "wcag": "2.4.3",
+              "selector": "form.fields",
+              "description": "Focus goes postcode, town, full name, street; the fields are shown as full name, street, town, postcode.",
+              "rule": null,
+              "result": "not-detectable",
+              "frame": null
+            }
+          ]
+        },
+        {
+          "id": "checkout-payment",
+          "path": "/checkout/payment",
+          "status": 200,
+          "requiresLogin": true,
+          "setup": [
+            "login",
+            "add-to-cart",
+            "delivery"
+          ],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            },
+            {
+              "id": "payment-no-title",
+              "rule": "document-title",
+              "impact": "serious",
+              "result": "violation",
+              "component": null,
+              "selector": "html",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "checkout-confirmation",
+          "path": "/checkout/confirmation",
+          "status": 200,
+          "requiresLogin": true,
+          "setup": [
+            "login",
+            "add-to-cart",
+            "delivery",
+            "payment"
+          ],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            },
+            {
+              "id": "confirmation-heading",
+              "rule": "heading-order",
+              "impact": "moderate",
+              "result": "violation",
+              "component": null,
+              "selector": ".next-steps",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "contact",
+          "path": "/contact",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            },
+            {
+              "id": "contact-message-label",
+              "rule": "label",
+              "impact": "critical",
+              "result": "violation",
+              "component": null,
+              "selector": "#message",
+              "frame": null
+            },
+            {
+              "id": "map-image-alt",
+              "rule": "image-alt",
+              "impact": "critical",
+              "result": "violation",
+              "component": "store-map",
+              "selector": "img.map-image",
+              "frame": {
+                "selector": "iframe.store-map",
+                "path": "/frames/store-map",
+                "origin": "same"
+              }
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "help",
+          "path": "/help",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            },
+            {
+              "id": "chat-send-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "partner-chat",
+              "selector": "button.chat-send",
+              "frame": {
+                "selector": "iframe.partner-chat",
+                "path": "/widget/chat",
+                "origin": "partner"
+              }
+            }
+          ],
+          "notDetectable": [
+            {
+              "id": "help-topic-trap",
+              "wcag": "2.1.2",
+              "selector": "#topic",
+              "description": "Tab and Shift+Tab never leave the topic field.",
+              "rule": null,
+              "result": "not-detectable",
+              "frame": null
+            }
+          ]
+        },
+        {
+          "id": "about",
+          "path": "/about",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "cleanWhenHeaderFixed": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "delivery-returns",
+          "path": "/delivery-returns",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "note": "Clean in broken and fixed when the header is fixed; the partial variant adds its new defect here.",
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            },
+            {
+              "id": "returns-country-label",
+              "rule": "select-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": null,
+              "selector": "#country",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "gift-cards",
+          "path": "/gift-cards",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": false,
+          "deterministic": true,
+          "cleanWhenHeaderFixed": true,
+          "note": "Served without data-testid and data-component, header and footer included.",
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "explore",
+          "path": "/explore",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "clientRoute": "start page",
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "explore-materials",
+          "path": "/explore/materials",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "clientRoute": "pushState from a link with an href",
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "explore-care",
+          "path": "/explore/care",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": true,
+          "dataAttributes": true,
+          "deterministic": true,
+          "clientRoute": "pushState from a button: no href anywhere leads here",
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            },
+            {
+              "id": "explore-care-contrast",
+              "rule": "color-contrast",
+              "impact": "serious",
+              "result": "violation",
+              "component": null,
+              "selector": "#care-tip",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "test-routes",
+          "path": "/test-routes",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": false,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "test-missing",
+          "path": "/test/missing",
+          "status": 404,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": false,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "test-error",
+          "path": "/test/error",
+          "status": 500,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": false,
+          "dataAttributes": true,
+          "deterministic": true,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "test-slow",
+          "path": "/test/slow",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": false,
+          "dataAttributes": true,
+          "deterministic": true,
+          "note": "Answers after about 5 seconds.",
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        },
+        {
+          "id": "test-changing",
+          "path": "/test/changing",
+          "status": 200,
+          "requiresLogin": false,
+          "setup": [],
+          "inNavigation": false,
+          "dataAttributes": true,
+          "deterministic": false,
+          "findings": [
+            {
+              "id": "header-search-name",
+              "rule": "button-name",
+              "impact": "critical",
+              "result": "violation",
+              "component": "site-header",
+              "selector": ".site-header .icon-button",
+              "frame": null
+            }
+          ],
+          "notDetectable": []
+        }
+      ]
+    }
+  }
+}

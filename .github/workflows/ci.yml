@@ -330,6 +330,29 @@ jobs:
         working-directory: .
         run: docker compose -f dast-lab/docker-compose.yml build
 
+  # a11y-shop: the pages behave as documented and the answer key agrees with axe-core in every variant. It publishes
+  # no image, so it does not gate image publishing.
+  sut-a11y-shop:
+    name: accessibility shop
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: a11y-shop
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: "24"
+      - name: install
+        run: npm ci && npx playwright install --with-deps chromium
+      - name: expected.json matches the key
+        run: node tools/build_expected.js --check
+      - name: offline tests
+        run: npm test
+      - name: the key agrees with axe-core
+        run: npm run check
+
   # The RCA agent's target: a billing service (Python) and the member portal's billing page (TypeScript).
   sut-billing-service:
     name: billing service
