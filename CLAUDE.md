@@ -8,7 +8,7 @@ Demo "systems under test" (SUT) for the fictitious insurer **Harbor Mutual**, wh
 tests **black-box** (it never imports this code): nine independent Python apps over HTTP, three Windows desktop apps driven
 through UI Automation (WinForms, WPF, native Win32), one Electron desktop app, four Windows services (.NET 8 and .NET 10), a C++ claims pipeline (four Windows services on MSMQ), a dispensing-cabinet station (containerised server and digital twin plus a WinForms touch
 client), plus one shared library. `refox/` is not a Harbor Mutual app: it is a fictitious pulse oximeter that the
-VandV4MedTec V&V workbench tests. `sast-lab/` and `dast-lab/` are deliberately vulnerable targets for iHarmony's SAST triage and DAST agents. `rca-lab/` holds the tickets for the RCA agent, whose target is
+VandV4MedTec V&V workbench tests. `sast-lab/` and `dast-lab/` are deliberately vulnerable targets for iHarmony's SAST triage and DAST agents. `a11y-shop/` is a fictitious web shop with known accessibility defects that the A11y Auditor scanner tests. `rca-lab/` holds the tickets for the RCA agent, whose target is
 `billing-service`:
 
 | Dir | Package | What it is | Ports |
@@ -25,6 +25,7 @@ VandV4MedTec V&V workbench tests. `sast-lab/` and `dast-lab/` are deliberately v
 | `automation-lab` | `automation_lab` | No-login web UI for test-script generation/execution/self-healing; **no LLM**, no `harbor_llm` dependency | 8400 |
 | `sast-lab` | `target/` (code under scan) + `tools/scan.py` | SAST target: Flask claims desk and a Node notifier with seeded true/false positives, reachable and unreachable vulnerable dependencies, `expected_findings.yaml`, PR-delta patches; **no LLM, no image** | — |
 | `dast-lab` | `dast_lab` | DAST target: claims portal pages + JSON API with seeded web vulnerabilities (`DAST_VULNS`, `DAST_FIXED`), `expected_findings.yaml`, `openapi.yaml`; **no LLM**, no `harbor_llm` dependency | 8200 |
+| `a11y-shop` | Node (no runtime dependencies) | Pebble Lane, a server-rendered shop with seeded accessibility defects and an answer key (`expected.json`) for the A11y Auditor scanner; variants `broken`, `fixed`, `partial`; **no LLM, no image** | 4310, 4311 (partner origin) |
 | `policy-desk` | C# (`PolicyDesk`) + pytest suite | Windows WinForms thick client for desktop automation, script generation and self-healing; baseline suite in pywinauto; **no LLM, no image** | — |
 | `pharmacy-assist` | `pharmacy_assist` + C# client (`PharmacyAssist`) | Automated dispensing cabinet station: server and **digital twin** of the cabinets, fingerprint, RFID and barcode readers (one image, two roles), and a WinForms touch client on the host; **no LLM**, no `harbor_llm` dependency | 8600 (server), 8610 (twin) |
 | `claims-workbench` | Electron (`harbor-claims-workbench`, Node) + three suites | Claims adjuster workbench: inbox, one window per claim, estimates, fraud screen, decisions, native menus and dialogs; baseline suites in Playwright, WebdriverIO and pywinauto; **no LLM, no image** | — |
@@ -66,6 +67,7 @@ py -3.12 -m venv .venv
 | `automation-lab` | `ruff check automation_lab tests` | `python -m pytest -q --cov` (install: `-r requirements.txt pytest pytest-cov httpx ruff`, no `harbor_llm`) |
 | `sast-lab` | `ruff check tests tools` (`target/` is never linted) | `python -m pytest -q --cov` (install: `-r requirements.txt pytest pytest-cov ruff`; needs `git`). Local, needs the scanners and the network: `python tools\scan.py [--delta pr-new-vuln\|pr-clean]` |
 | `dast-lab` | `ruff check dast_lab tests tools`; `python tools\export_openapi.py --check` | `python -m pytest -q --cov` (install: `-r requirements.txt pytest pytest-cov httpx pyyaml ruff`, no `harbor_llm`) |
+| `a11y-shop` | `node tools\build_expected.js --check` | `npm test` (no browser); `npm run check [-- --variant <name>]` compares the key with axe-core in Chromium. Install: `npm ci`, and `npx playwright install chromium` for the check |
 | `policy-desk` | `app\build.bat` (csc, `/warnaserror+`); `ruff check screens tests tools` for the suite | `app\bin\policydesk-cli.exe --self-test`. Needs a desktop (CI runs both in `ui-policy-desk`): `python -m pytest` (baseline suite; install `-r requirements-test.txt`) and `python tools\defect_matrix.py`; local only: `tools\smoke.bat` |
 | `pharmacy-assist` | `ruff check pharmacy_assist tests`; `client\build.bat` (csc, `/warnaserror+`); `ruff check screens tests tools` in `uitests` | `python -m pytest -q --cov` (install: `-r requirements.txt pytest pytest-cov ruff`, no `harbor_llm`); `clientbin\pharmacyassist-cli.exe --self-test`. Local only (needs a desktop): in `uitests`, `python -m pytest` and `python tools\defect_matrix.py` |
 | `claims-workbench` | `ruff check screens tests` in `tests-pywinauto` | `npm test` (`node --test`, 95% coverage gate on `src/core`); `node cli.js --self-test`. Local (needs a desktop): `npx playwright test -c tests-playwright`, `npx wdio run tests-wdio/wdio.conf.mjs`, `python -m pytest` in `tests-pywinauto`, `node tools/defect_matrix.mjs [--suite playwright\|wdio\|pywinauto]` |
@@ -253,6 +255,13 @@ each vulnerability is a name in `config.VULNS` and a branch on `settings.open(na
 code; unlike the planted defects elsewhere they are **on** by default (`DAST_FIXED=1` / `DAST_VULNS` close them).
 Every `expected_findings.yaml` entry carries a proof request that `tests/test_findings.py` runs with its switch
 open and closed. Endpoints, parameters, `data-testid`s, seed data and the manifests are a contract with iHarmony.
+
+**a11y-shop.** Pages are in `src/pages.js`, with each seeded defect a branch on `on('<id>')`; `src/variants.js` says which
+are on per variant (`SHOP_VARIANT`). The answer key `key/seeded.js` is written by hand from what was seeded and must never
+import `src/` or be filled in from axe output; `npm run key` expands it into `expected.json`. Change a defect in both
+places, then `npm run check` must report no missing or unexpected result. Don't fix a defect outside its switch, and never
+hint at one in the served HTML, CSS or JS (the scanner's AI fix suggestions are tested on these pages). Paths,
+`data-testid`s, defects and `expected.json` are a contract with A11y Auditor.
 
 **refox.** Design: VandV4MedTec's `docs/04-reference-device.md`. Keys (SYS-07, SW-SIG-09, TC-SIG-03, SE-02...)
 follow its starter spreadsheets (`demo/refox-starter/`), where the companion app is SE-04. It came in by
