@@ -71,3 +71,4 @@ The factory has 45 offline tests at 99% coverage. The Bedrock requests are check
 model (botocore `Stubber`), and the Gemini requests against google-genai's own types. **Azure OpenAI is
 verified live** (tool call, tool result, answer, structured output). The other providers are verified
 offline only until someone runs them with keys.
+
