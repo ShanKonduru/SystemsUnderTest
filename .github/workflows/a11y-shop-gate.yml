@@ -1,13 +1,14 @@
 name: a11y-shop gate
 
 # The release gate of the a11y-shop: A11y Auditor scans the shop, and critical or serious WCAG issues fail the check.
-# Pull requests scan the fixed shop. Start it by hand with "broken" to see the gate block a release.
+# Pull requests that change the shop scan the fixed shop. The job still starts, and passes without a scan, on every other
+# pull request: a required check whose workflow is skipped by a path filter would wait forever.
+# Start it by hand with "broken" to see the gate block a release.
 #
 # The scanner is the pip package a11y-auditor, at a fixed version. No secret is needed, so forks are scanned too.
 
 on:
   pull_request:
-    paths: ["a11y-shop/**", ".github/workflows/a11y-shop-gate.yml"]
   workflow_dispatch:
     inputs:
       variant:
@@ -31,18 +32,36 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
         with:
           persist-credentials: false
+          fetch-depth: 2  # a pull request is checked out as a merge commit; its first parent is the base branch
+      - name: does this change the shop?
+        id: shop
+        working-directory: .
+        run: |
+          changed=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            files=$(git diff --name-only HEAD^1 HEAD -- a11y-shop .github/workflows/a11y-shop-gate.yml)
+            if [ -z "$files" ]; then
+              changed=false
+              echo "::notice::The a11y-shop is unchanged, so it was not scanned."
+            fi
+          fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
+        if: steps.shop.outputs.changed == 'true'
         with:
           python-version: "3.12"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        if: steps.shop.outputs.changed == 'true'
         with:
           node-version: "24"  # for the shop; the scanner brings its own
       - name: install the scanner
+        if: steps.shop.outputs.changed == 'true'
         run: |
           python -m pip install a11y-auditor==0.13.0
           playwright install --with-deps chromium
 
       - name: start the shop
+        if: steps.shop.outputs.changed == 'true'
         env:
           SHOP_VARIANT: ${{ inputs.variant || 'fixed' }}
         run: |
@@ -51,9 +70,10 @@ jobs:
           cat /tmp/shop.log; exit 1
 
       - name: scan
+        if: steps.shop.outputs.changed == 'true'
         run: a11y-scan --config a11y/client.json --out a11y-results
       - name: keep the reports
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.shop.outputs.changed == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: accessibility-reports
@@ -62,4 +82,5 @@ jobs:
 
       # Stands for the real release. It runs only if the gate let the shop pass.
       - name: release (pretend)
+        if: steps.shop.outputs.changed == 'true'
         run: echo "Released"
