@@ -53,7 +53,8 @@ the partner's frame: on `/help` it gives an incomplete `frame-tested` in place o
 ## Release gate
 
 `.github/workflows/a11y-shop-gate.yml` scans the shop with A11y Auditor, as a client would, and fails if the release rules
-block it. Pull requests that change the shop scan the `fixed` variant. To see a release blocked, start the workflow by hand
+block it. Pull requests that change the shop scan the `fixed` variant; on others the check passes without a scan.
+To see a release blocked, start the workflow by hand
 with `broken`. The settings are in `a11y/client.json`, and the reports are saved with the run. The scanner is
 the pip package `a11y-auditor`; to use a newer one, change its version in the workflow.
 
