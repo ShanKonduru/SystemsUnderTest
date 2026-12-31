@@ -50,6 +50,13 @@ undetectable defects with the keyboard. `npm test` covers routes, login, checkou
 The comparison uses `@axe-core/playwright`, which scans each frame. A plain `axe.run()` in the page cannot look into
 the partner's frame: on `/help` it gives an incomplete `frame-tested` in place of the finding inside the frame.
 
+## Release gate
+
+`.github/workflows/a11y-shop-gate.yml` scans the shop with A11y Auditor, as a client would, and fails if the release rules
+block it. Pull requests that change the shop scan the `fixed` variant. To see a release blocked, start the workflow by hand
+with `broken`. The settings are in `a11y/client.json`, and the reports are saved with the run. The scanner is private: the
+secret `A11Y_SCANNER_KEY` fetches it, so pull requests from forks are not scanned.
+
 ## Pages worth knowing
 
 - `/about` and `/gift-cards` have only the header defect, so none when it is fixed. `/gift-cards` is also the page served
