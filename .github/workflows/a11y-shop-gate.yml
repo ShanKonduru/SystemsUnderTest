@@ -3,8 +3,7 @@ name: a11y-shop gate
 # The release gate of the a11y-shop: A11y Auditor scans the shop, and critical or serious WCAG issues fail the check.
 # Pull requests scan the fixed shop. Start it by hand with "broken" to see the gate block a release.
 #
-# The scanner is private. A11Y_SCANNER_KEY is a read-only deploy key of its repository. Everything this repository
-# saves is public, so the scanner stays inside one job: never upload or cache it. Never use pull_request_target here.
+# The scanner is the pip package a11y-auditor, at a fixed version. No secret is needed, so forks are scanned too.
 
 on:
   pull_request:
@@ -23,11 +22,8 @@ permissions:
 jobs:
   accessibility:
     name: accessibility gate (${{ inputs.variant || 'fixed' }} shop)
-    # Pull requests from forks do not get the key, so they cannot be scanned.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    container: mcr.microsoft.com/playwright:v1.65.2-noble
     defaults:
       run:
         working-directory: a11y-shop
@@ -35,20 +31,16 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
         with:
           persist-credentials: false
-      - name: fetch the scanner
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
         with:
-          repository: ShanKonduru/A11yAuditor
-          ref: 2d61d99a489ffa6ac3f0f4755baaec7564291d29  # scanner 0.12.0
-          ssh-key: ${{ secrets.A11Y_SCANNER_KEY }}
-          persist-credentials: false
-          path: a11y-auditor
-      - name: build the scanner
-        working-directory: a11y-auditor
+          python-version: "3.12"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: "24"  # for the shop; the scanner brings its own
+      - name: install the scanner
         run: |
-          npm ci --no-audit --no-fund
-          npm run build
-          mv dist/scanner ../a11y-shop/a11y/scanner
+          python -m pip install a11y-auditor==0.13.0
+          playwright install --with-deps chromium
 
       - name: start the shop
         env:
@@ -58,10 +50,8 @@ jobs:
           for i in 1 2 3 4 5 6 7 8 9 10; do curl -fsS http://127.0.0.1:4310/health && exit 0; sleep 1; done
           cat /tmp/shop.log; exit 1
 
-      - name: install the scanner
-        run: npm install --prefix a11y/scanner --no-audit --no-fund
       - name: scan
-        run: node a11y/scanner/a11y-scan.mjs --config a11y/client.json --out a11y-results
+        run: a11y-scan --config a11y/client.json --out a11y-results
       - name: keep the reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
